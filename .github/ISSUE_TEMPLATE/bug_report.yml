@@ -11,8 +11,8 @@ body:
     id: version
     attributes:
       label: Guardrail API Version
-      description: What version of guardrail-api are you running? (e.g. 2.1.0)
-      placeholder: "2.1.0"
+      description: What version of guardrail-api are you running? (e.g. 2.1.1)
+      placeholder: "2.1.1"
     validations:
       required: true
   - type: input
