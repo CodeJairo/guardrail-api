@@ -97,10 +97,20 @@ describe('SARIF 2.1.0 Reporter for GitHub Code Scanning', () => {
     expect(adminDelete).toBeDefined();
     expect(adminDelete.locations[0].physicalLocation.region).toEqual({ startLine: 119, startColumn: 7 });
 
-    const idParam = run.results.find(
-      (r: any) => r.ruleId === 'ST-002' && r.properties.details?.parameter === 'id'
+    // Per-parameter findings point at the parameter object
+    const limitParam = run.results.find(
+      (r: any) => r.ruleId === 'ST-002' && r.properties.details?.parameter === 'limit'
     );
-    expect(idParam.locations[0].physicalLocation.region).toEqual({ startLine: 94, startColumn: 11 });
+    expect(limitParam.locations[0].physicalLocation.region).toEqual({ startLine: 54, startColumn: 11 });
+
+    // Aggregated per-operation findings point at the operation
+    const unboundedGetById = run.results.find(
+      (r: any) =>
+        r.ruleId === 'ST-002' &&
+        r.locations[0].logicalLocations[0].name === 'GET /pets/{id}' &&
+        r.message.text.includes('Unbounded Input Parameters')
+    );
+    expect(unboundedGetById.locations[0].physicalLocation.region).toEqual({ startLine: 91, startColumn: 7 });
 
     for (const result of run.results) {
       expect(result.locations[0].physicalLocation.region.startLine).toBeGreaterThanOrEqual(1);
