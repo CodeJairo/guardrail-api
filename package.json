@@ -61,7 +61,7 @@
   "bugs": {
     "url": "https://github.com/CodeJairo/guardrail-api/issues"
   },
-  "homepage": "https://github.com/CodeJairo/guardrail-api#readme",
+  "homepage": "https://codejairo.me/projects/guardrail-api/",
   "dependencies": {
     "@apidevtools/swagger-parser": "^10.1.1",
     "cli-table3": "^0.6.5",
