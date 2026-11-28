@@ -1,83 +1,225 @@
-# 🛡️ Guardrail API Security CLI
+# Guardrail API
 
 [![CI](https://github.com/CodeJairo/guardrail-api/actions/workflows/ci.yml/badge.svg)](https://github.com/CodeJairo/guardrail-api/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/guardrail-api.svg?color=blue)](https://www.npmjs.com/package/guardrail-api)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Node.js Version](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](https://nodejs.org)
-[![pnpm version](https://img.shields.io/badge/pnpm-%3E%3D9-orange.svg)](https://pnpm.io)
+[![Node.js](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](https://nodejs.org)
 [![SARIF 2.1.0](https://img.shields.io/badge/SARIF-2.1.0-purple.svg)](https://docs.github.com/en/code-security/code-scanning)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
-**Guardrail API** es una herramienta de línea de comandos (CLI) diseñada para auditar la seguridad de APIs modernas mediante un enfoque híbrido:
-1. **Análisis Estático (OpenAPI Spec Linting)**: Inspecciona contratos OpenAPI/Swagger (JSON o YAML) en busca de esquemas de autenticación ausentes, validaciones débiles de tipos o parámetros, y endpoints críticos expuestos.
-2. **Análisis Dinámico Ligero (DAST / Contract-Driven Probing)**: Ejecuta pruebas activas contra la API en vivo para verificar la obligatoriedad de autenticación, cabeceras HTTP de seguridad, configuraciones permisivas de CORS y manejo robusto de excepciones ante fuzzing de tipos (esperando `400 Bad Request` en lugar de fallos internos `500`).
-3. **CI/CD Ready**: Permite definir umbrales de fallo (`--fail-on critical`) retornando código de salida `1` para pausar o cancelar pipelines en GitHub Actions, GitLab CI, etc. Si el escaneo no pudo completarse (target inaccesible, error de una regla) retorna `2`, nunca un falso "PASS" (ver [Códigos de salida](#-códigos-de-salida)).
+**English** · [Español](https://github.com/CodeJairo/guardrail-api/blob/main/README.es.md)
 
----
+**Security checks for your API, driven by its OpenAPI contract.** Guardrail API reads your OpenAPI/Swagger spec, flags risky design decisions (missing auth, unvalidated input, exposed admin endpoints) and, optionally, probes the running API to verify that what the contract promises is actually enforced. It is built for CI: stable exit codes, baselines for existing projects and SARIF output for GitHub Code Scanning.
 
-## 🚀 Instalación y Requisitos
-
-- **Node.js**: v20 o superior.
-- **pnpm**: v9 o superior.
-
-```bash
-# Instalar dependencias y compilar
-pnpm install
-pnpm run build
-
-# Enlace global local (opcional)
-pnpm link --global
-```
+- **Static analysis** of OpenAPI 2.0 / 3.0 / 3.1 (JSON or YAML), with findings pinned to the exact line of the spec.
+- **Contract-driven dynamic probes** (lightweight DAST): unauthenticated access to secured endpoints, security headers, CORS and error handling under malformed input.
+- **Safe by default**: dynamic probes only send `GET`, `HEAD` and `OPTIONS` unless you explicitly opt in.
+- **CI-ready**: `--fail-on` thresholds, a baseline so only *new* findings break the build, and reports in console, JSON, Markdown, HTML and SARIF.
 
 ---
 
-## 💻 Uso de la CLI
+## Quick start
 
-### 1. Auditoría Estática (Sin necesidad de API levantada)
-Analiza el contrato OpenAPI local o remoto:
+No installation needed:
 
 ```bash
-# Usando binario compilado
-guardrail-api audit --spec ./swagger.json --static-only
-
-# O directamente con pnpm start
-pnpm start audit --spec ./swagger.yaml --static-only
+npx guardrail-api audit --spec ./openapi.yaml --static-only
 ```
 
-### 2. Auditoría Completa (Estática + Dinámica)
-Ejecuta tanto el análisis del contrato como los probes activos contra la API:
+```text
+🛡️  GUARDRAIL API SECURITY AUDIT
+Specification:  Vulnerable Demo Petstore API (openapi.yaml)
+Operations:     6 endpoints analyzed
+
+┌────────────┬──────────┬───────────┬──────────┬──────────┬──────────┐
+│ CRITICAL   │ HIGH     │ MEDIUM    │ LOW      │ INFO     │ TOTAL    │
+├────────────┼──────────┼───────────┼──────────┼──────────┼──────────┤
+│ 2          │ 4        │ 2         │ 2        │ 0        │ 10       │
+└────────────┴──────────┴───────────┴──────────┴──────────┴──────────┘
+
+ CRITICAL  [ST-003] Sensitive Endpoint Exposed Without Security Constraints
+   Location:     DELETE /admin/users (line 119, col 7)
+   Description:  Endpoint DELETE /admin/users handles sensitive resources (matches keyword 'admin')
+                 but has no authentication or authorization constraints declared.
+   Remediation:  Protect DELETE /admin/users with strong authentication and role-based access control (RBAC).
+...
+❌ AUDIT FAILED: Security findings equal or exceed threshold 'CRITICAL'.
+```
+
+Add the running API to also verify what the contract declares:
 
 ```bash
-guardrail-api audit \
-  --spec ./swagger.json \
+npx guardrail-api audit \
+  --spec ./openapi.yaml \
   --target http://localhost:3000 \
-  --fail-on high
+  -H "Authorization: Bearer $API_TOKEN"
 ```
 
-> 🔒 **Modo seguro por defecto:** las pruebas dinámicas solo envían `GET`, `HEAD` y `OPTIONS`. Las operaciones que modifican estado se omiten y se listan en el reporte (`dynamicScope.skippedOperations`). Para incluirlas usa `--allow-destructive`, **únicamente contra un entorno desechable**.
->
-> Las cabeceras pasadas con `-H` (p. ej. un token) se usan en las peticiones normales, pero se eliminan automáticamente de los probes de autenticación (DY-001), de modo que un endpoint bien protegido no genere falsos positivos.
+To pin the version in a project:
 
-### 3. Exportar Reportes (JSON, Markdown, HTML, SARIF)
 ```bash
-# Reporte estándar SARIF para GitHub Code Scanning
-guardrail-api audit --spec ./swagger.json --format sarif --output results.sarif
-
-# Reporte interactivo HTML
-guardrail-api audit --spec ./swagger.json --output report.html
-
-# Reporte Markdown (ideal para GitHub Pull Request Summaries)
-guardrail-api audit --spec ./swagger.json --format markdown --output report.md
-
-# Reporte JSON (para ingesta en SIEM o herramientas CI/CD)
-guardrail-api audit --spec ./swagger.json --format json --output report.json
+npm install --save-dev guardrail-api   # or: pnpm add -D guardrail-api
 ```
+
+Requires **Node.js 20 or later**.
 
 ---
 
-## ⚙️ Archivo de Configuración (`.guardrailrc.json`)
+## Usage
 
-Puedes crear un archivo `.guardrailrc.json` en la raíz de tu proyecto para ignorar falsos positivos o endpoints intencionalmente públicos (como endpoints de health checks), establecer cabeceras fijas o personalizar umbrales:
+### Static analysis
+
+Analyzes the contract only. No running API required, so it is fast and safe to run on every pull request.
+
+```bash
+guardrail-api audit --spec ./openapi.yaml --static-only
+```
+
+`--spec` accepts a local file or a URL (`--spec https://api.example.com/openapi.json`).
+
+### Dynamic probes
+
+When a target is available (from `--target`, the config file or `servers[0]` in the spec), Guardrail API also sends real requests to it:
+
+```bash
+guardrail-api audit --spec ./openapi.yaml --target https://staging.example.com --fail-on high
+```
+
+What you should know before pointing it at an environment:
+
+- **Safe mode is the default.** Only `GET`, `HEAD` and `OPTIONS` are sent. Operations that change state are skipped and listed in the report (`dynamicScope.skippedOperations`). Use `--allow-destructive` to include `POST`/`PUT`/`PATCH`/`DELETE`, **only against a disposable environment**: probes may create, modify or delete data.
+- **Credentials.** Headers passed with `-H` are used on normal requests, but credential headers (`Authorization`, `Cookie`, `Proxy-Authorization`, `X-API-Key`, any `apiKey` header declared in `securitySchemes`, and those listed in `credentialHeaders`) are stripped from the unauthenticated probes of DY-001. A correctly protected endpoint is therefore never reported as a bypass.
+- **Real IDs.** Path parameters are filled from `pathParams` in the config, then from the spec's `example`/`default`/`enum`, then from a value based on the type. If a secured endpoint answers `404` because the ID does not exist, it is reported as *inconclusive*, never as passed. Set `pathParams` to IDs that exist in that environment for full coverage.
+- **Coverage is reported.** The report lists requests sent, failures and status codes. If the target is unreachable, the audit exits with code `2`, not a false pass.
+
+Use `--dynamic-only` to skip the static rules.
+
+### Reports
+
+```bash
+guardrail-api audit --spec ./openapi.yaml --format sarif    --output results.sarif  # GitHub Code Scanning
+guardrail-api audit --spec ./openapi.yaml --format markdown --output report.md      # PR comments / job summaries
+guardrail-api audit --spec ./openapi.yaml --format html     --output report.html    # self-contained page
+guardrail-api audit --spec ./openapi.yaml --format json     --output report.json    # further processing
+```
+
+Without `--output`, JSON, Markdown, HTML and SARIF are printed to stdout. With the default `console` format and an `--output` path, the file format is inferred from the extension (`.html`, `.md`, `.sarif`, otherwise JSON).
+
+---
+
+## Using it in CI
+
+### GitHub Actions with Code Scanning
+
+```yaml
+name: API Security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  guardrail:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # required by upload-sarif
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Audit API contract
+        run: |
+          npx --yes guardrail-api@2 audit \
+            --spec ./docs/openapi.yaml \
+            --fail-on high \
+            --format sarif \
+            --output results.sarif
+
+      - name: Upload to GitHub Code Scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: results.sarif
+```
+
+- Pin the major version (`guardrail-api@2`) so a future major release cannot break your pipeline unexpectedly.
+- Run it from the repository root: SARIF paths are relative to it, which lets GitHub link each alert to the right line of your spec.
+- To add dynamic probes against a staging environment, add `--target` and pass the token from a secret: `-H "Authorization: Bearer ${{ secrets.STAGING_API_TOKEN }}"`.
+
+### Adopting it on an existing API
+
+The first audit of a mature API usually reports dozens of findings. Instead of fixing everything before enabling CI, record the current state in a **baseline** and fail only on new findings:
+
+```bash
+# 1. Record today's findings (creates .guardrail-baseline.json)
+npx guardrail-api audit --spec ./openapi.yaml --static-only --update-baseline
+
+# 2. Commit the baseline next to the code
+git add .guardrail-baseline.json
+
+# 3. In CI, only findings that are not in the baseline count toward --fail-on
+npx guardrail-api audit --spec ./openapi.yaml --static-only --baseline .guardrail-baseline.json --fail-on high
+```
+
+- Findings are identified by a stable fingerprint (rule, method, path, title and parameter), so the baseline does not drift between runs.
+- Baselined findings are excluded from `findings` and `summary` but kept in the JSON report under `baseline.findings`. Fixed entries are listed in `baseline.stale`, and the console suggests refreshing the file with `--update-baseline`.
+- Use the same scope (`--static-only`, `--target`…) when creating and checking the baseline; otherwise dynamic entries show up as stale.
+- If the baseline file does not exist, the audit fails with an explicit error (except with `--update-baseline`, which creates it). Runs with `--update-baseline` always exit `0`.
+
+### Exit codes
+
+| Code | Meaning |
+| :--- | :--- |
+| `0` | Passed: no finding reaches the `--fail-on` threshold. |
+| `1` | At least one finding is at or above `--fail-on` (default `critical`). |
+| `2` | The scan could not be trusted: invalid arguments or config, unreadable spec, a rule crashed, or dynamic analysis was requested and the target was unreachable. |
+
+`2` takes precedence over `1`: an incomplete scan is never reported as a result.
+
+---
+
+## Rules
+
+| ID | Type | Default severity | What it checks | CWE |
+| :--- | :--- | :--- | :--- | :--- |
+| [ST-001](#st-001) | Static | High | Operations without any security requirement | 306 |
+| [ST-002](#st-002) | Static | Medium | Untyped or unbounded input, mass assignment risk | 20 |
+| [ST-003](#st-003) | Static | Critical | Sensitive or destructive endpoints without auth | 285 |
+| [DY-001](#dy-001) | Dynamic | Critical | Secured endpoints that answer without credentials | 306 |
+| [DY-002](#dy-002) | Dynamic | Medium | Missing security headers, version disclosure | 693 |
+| [DY-003](#dy-003) | Dynamic | High | Permissive or reflected CORS origins | 942 |
+| [DY-004](#dy-004) | Dynamic | High | `500` errors on malformed input | 20 |
+
+Severity varies per finding; the table shows each rule's default.
+
+### Static rules
+
+- <a id="st-001"></a>**ST-001 · Missing Authentication Scheme.** Reports operations that declare no security requirement, neither on the operation nor globally. Operations with an explicit `security: []` (a documented choice to be public) and `OPTIONS` preflights are not reported.
+- <a id="st-002"></a>**ST-002 · Strict Parameter & Schema Validation.** Inspects parameters and request bodies, recursing into `properties`, `items`, `allOf`/`oneOf`/`anyOf` and `additionalProperties`, with protection against circular references. To keep noise low:
+  - **Untyped parameter** (Medium): one finding per parameter without a type or schema.
+  - **Unbounded inputs** (Low): at most **one finding per operation**, listing strings without `maxLength`/`pattern`/`enum`/`format` and numbers without `minimum`/`maximum`, including body properties by JSON path (e.g. `body.address.zip`).
+  - **Untyped request body** (High): a body without `type`, `properties`, `items` or composition.
+  - **Mass assignment** (Medium): only when an object that does not set `additionalProperties: false` contains `readOnly: true` properties or server-controlled names: `role(s)`, `admin`, `isAdmin`, `superuser`, `staff`, `permissions`, `privileges`, `scopes`, `balance`, `credit(s)`, `verified`, `emailVerified`, `approved`, `ownerId`, `tenantId`, `passwordHash`, `hashedPassword`, `passwordSalt`, `salt` (compared ignoring case, `_` and `-`). Generic names such as `status` or `password` are deliberately excluded.
+- <a id="st-003"></a>**ST-003 · Unprotected Sensitive Endpoints.** Flags unauthenticated endpoints whose path suggests sensitive resources, and unauthenticated `DELETE`/`PUT`/`PATCH`. Privileged resources (`/admin`, `/roles`, `/permissions`, `/secrets`, `/billing`, `/keys`…) are Critical; generic ones (`/users`, `/accounts`, `/settings`) are High. Authentication bootstrap endpoints (`/login`, `/signup`, `/register`, `/oauth`, `/token`, `/refresh`, `/forgot-password`…) are excluded because they must be public.
+
+### Dynamic rules
+
+- <a id="dy-001"></a>**DY-001 · Missing Authentication Enforcement.** Calls each secured operation without credentials. A `2xx` response is reported as a Critical authentication bypass. `404`/`405` responses and network errors are recorded as inconclusive in `coverage.inconclusive`.
+- <a id="dy-002"></a>**DY-002 · Security Headers Validation.** Checks `X-Content-Type-Options: nosniff`, `Strict-Transport-Security`, `X-Frame-Options` or CSP `frame-ancestors`, `Content-Security-Policy`, and version disclosure in `X-Powered-By` and `Server`.
+- <a id="dy-003"></a>**DY-003 · CORS Misconfiguration Check.** Sends `Origin: https://malicious-domain.com` and detects reflected origins (Critical when combined with `Access-Control-Allow-Credentials: true`), wildcards with credentials and wildcards on authenticated endpoints.
+- <a id="dy-004"></a>**DY-004 · Input Validation Fuzzing & Error Handling.** Sends invalid types and special characters in path, query and body. Reports operations that answer `500` instead of a controlled `400`/`422`.
+
+---
+
+## Configuration
+
+Guardrail API looks for `.guardrailrc.json` (or `.guardrailrc`) in the working directory. Use `--config <path>` to load another file. Command-line flags take precedence over the config.
+
+A typical config:
 
 ```json
 {
@@ -85,241 +227,132 @@ Puedes crear un archivo `.guardrailrc.json` en la raíz de tu proyecto para igno
   "failOn": "high",
   "baseline": ".guardrail-baseline.json",
   "ignore": {
-    "endpoints": [
-      "/health",
-      "/metrics",
-      "/internal/**",
-      "/v1/*/ping",
-      "DELETE /users/*"
-    ],
-    "rules": [
-      "ST-002"
-    ]
+    "endpoints": ["/health", "/internal/**"]
   },
   "rules": {
-    "ST-002": "off",
     "DY-002": "low"
   },
-  "customHeaders": {
-    "X-Internal-Audit": "true"
-  },
-  "timeout": 8000,
-  "allowDestructive": false,
-  "credentialHeaders": ["X-Auth-Token"],
   "pathParams": {
-    "userId": "42",
-    "orderId": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+    "userId": "42"
   }
 }
 ```
 
-- `ignore.endpoints`: cada entrada es una ruta **exacta** (`/health` ignora `/health`, pero **no** `/healthcare-records` ni `/health/live`) o un patrón glob sobre la ruta de la especificación:
-  - `*` coincide con un único segmento (`/v1/*/ping` → `/v1/orders/ping`; `/users/*` → `/users/{id}`).
-  - `**` coincide con cualquier número de segmentos (`/internal/**` → `/internal`, `/internal/a/b`).
-  - `?` coincide con un carácter dentro de un segmento.
-  - Las plantillas OpenAPI como `{id}` son literales.
-  - Prefijo opcional de método HTTP (sin distinguir mayúsculas): `"DELETE /users/*"` solo ignora el `DELETE`. Un patrón con método nunca ignora hallazgos sin método (p. ej. cabeceras globales).
-  - ⚠️ **Cambio de comportamiento:** antes la coincidencia era por prefijo (`startsWith`). Si usabas `"/admin"` para ignorar todo lo que cuelga de `/admin`, cámbialo por `"/admin/**"`.
-- `ignore.rules`: IDs de reglas a ignorar en todo el proyecto.
-- `baseline`: ruta (relativa al directorio de trabajo) del archivo baseline; equivalente a `--baseline`. Ver [Adopción en proyectos existentes](#-adopción-en-proyectos-existentes).
-- `allowDestructive`: equivalente a `--allow-destructive`.
-- `pathParams`: valores reales para los parámetros de ruta usados en los probes dinámicos, indexados por nombre del parámetro (`/users/{userId}` → `/users/42`). Usa IDs que existan en el entorno auditado: si la URL de muestra responde `404`, DY-001 no puede verificar la autenticación y la operación queda como *inconclusa*. Si un parámetro no está en `pathParams`, el valor se resuelve en este orden:
-  1. `example` / `examples` (primer valor) del parámetro en la especificación.
-  2. `schema.example`, `schema.examples[0]`, `schema.default`, `schema.enum[0]`.
-  3. Valor por tipo/formato: `integer`/`number` → `1` (o `minimum` si está definido), `format: uuid` → un UUID fijo válido, `date` → `2024-01-01`, `string` → `test`, sin tipo → `1`.
-- `credentialHeaders`: cabeceras adicionales que contienen credenciales. Se eliminan de los probes no autenticados (DY-001), junto con `Authorization`, `Cookie`, `Proxy-Authorization`, `X-API-Key` y las cabeceras `apiKey` declaradas en `securitySchemes`.
-- **`rules`** (opcional): sobrescribe la severidad de todos los hallazgos de una regla. Acepta `critical`, `high`, `medium`, `low`, `info` (sin distinguir mayúsculas/minúsculas) u `off` para descartar los hallazgos de esa regla. Se aplica antes de calcular el resumen y el umbral `failOn`.
+The `$schema` line enables autocompletion and validation in editors such as VS Code. The file is also validated when loaded: unknown options (with a hint for typos such as `failon` → `failOn`), wrong types and unknown rule IDs stop the run with exit code `2` and the full list of problems.
 
-La configuración se **valida al cargarla**: opciones desconocidas (con sugerencia ante errores de tipeo, p. ej. `failon` → `failOn`), tipos incorrectos, severidades inválidas o IDs de regla inexistentes detienen la ejecución con código de salida `2` y la lista completa de problemas. La clave `$schema` apunta al JSON Schema incluido en el paquete (`schema/guardrailrc.schema.json`) para obtener autocompletado y validación en el editor.
+### Reference
 
-El CLI detecta automáticamente `.guardrailrc.json` en el directorio de trabajo, o puedes indicar una ruta con `--config <path>`.
+| Option | Type | Description |
+| :--- | :--- | :--- |
+| `failOn` | `critical` \| `high` \| `medium` \| `low` \| `info` | Same as `--fail-on`. |
+| `targetUrl` | URL | Base URL for dynamic probes. Same as `--target`. |
+| `timeout` | integer (ms) | Per-request timeout. Default `5000`. |
+| `customHeaders` | object | Headers added to dynamic requests. Same as `-H`. |
+| `credentialHeaders` | string[] | Extra header names that carry credentials, stripped from unauthenticated probes. |
+| `allowDestructive` | boolean | Same as `--allow-destructive`. |
+| `pathParams` | object | Real values for path parameters, by name (`{ "userId": "42" }`). |
+| `baseline` | path | Baseline file. Same as `--baseline`. |
+| `ignore.endpoints` | string[] | Endpoints whose findings are ignored. See below. |
+| `ignore.rules` | string[] | Rule IDs ignored in the whole project. |
+| `rules` | object | Severity override per rule: a severity, or `off` to drop the rule (`{ "ST-002": "off" }`). |
 
-### Supresión en línea: `x-guardrail-ignore`
+**Endpoint patterns** in `ignore.endpoints`:
 
-También puedes suprimir hallazgos directamente en la especificación con la extensión `x-guardrail-ignore`, junto al código que justifica la excepción. Acepta `true` (ignora todas las reglas) o un array de IDs de reglas, y puede ir en tres niveles:
+- An exact path: `/health` ignores `/health`, but not `/healthcare-records` or `/health/live`.
+- `*` matches one segment (`/users/*` matches `/users/{id}`), `**` matches any number of segments (`/internal/**` matches `/internal` and `/internal/a/b`), `?` matches one character.
+- Optional HTTP method prefix: `"DELETE /users/*"` ignores only the `DELETE` operation.
+- OpenAPI templates such as `{id}` are matched literally.
+
+### Inline suppression
+
+Exceptions can also live in the spec itself, next to the endpoint they justify, with the `x-guardrail-ignore` extension. It accepts `true` (all rules) or a list of rule IDs, at three levels:
 
 ```yaml
-x-guardrail-ignore: ["DY-004"]        # Raíz: aplica a todo el documento
+x-guardrail-ignore: ["DY-004"]        # document: applies everywhere
 paths:
   /health:
-    x-guardrail-ignore: true          # Path item: todas las operaciones de /health
+    x-guardrail-ignore: true          # path item: every operation of /health
     get:
       responses: { "200": { description: OK } }
   /users/{id}:
     delete:
-      x-guardrail-ignore: ["ST-003"]  # Operación: solo DELETE /users/{id}
+      x-guardrail-ignore: ["ST-003"]  # operation: only DELETE /users/{id}
 ```
 
-Los hallazgos sin ruta (p. ej. a nivel de especificación) solo respetan la extensión de la raíz.
+Nothing is hidden silently: the report includes a `suppressed` count by reason (config rule, config endpoint, inline, baseline), and the console prints a summary line.
 
-### Transparencia de las supresiones
+---
 
-Ningún hallazgo se oculta en silencio: el informe incluye el campo `suppressed` con el conteo por motivo, y la consola muestra un resumen (p. ej. `3 finding(s) ignored (2 by config rule ignore, 1 by inline x-guardrail-ignore)`). Cada hallazgo cuenta una sola vez, en el primer motivo que aplica (regla del config → endpoint del config → extensión en línea → baseline):
+## SARIF and GitHub Code Scanning
 
-```json
-"suppressed": {
-  "total": 13,
-  "byReason": { "configRule": 2, "configEndpoint": 1, "inline": 0, "baseline": 10 }
-}
+The SARIF 2.1.0 report is designed for GitHub Code Scanning:
+
+- **Exact locations.** For local specs, each finding points to the line and column of the operation, parameter or request body. Remote specs (URLs) are reported without a line.
+- **Stable fingerprints** (`partialFingerprints`), so GitHub tracks, deduplicates and closes alerts across runs.
+- **Severity** through `security-severity`: Critical 9.5, High 8.0, Medium 5.5, Low 3.0, Info 1.0.
+- **Rule metadata**: CWE tags, precision and a `helpUri` pointing to the rule's entry in this README.
+
+---
+
+## Programmatic API
+
+The package also exports the engine, typed for TypeScript:
+
+```ts
+import { writeFileSync } from 'node:fs';
+import { runAudit, determineExitCode, generateSarifReport } from 'guardrail-api';
+
+const report = await runAudit({
+  specPathOrUrl: './openapi.yaml',
+  staticOnly: true,
+});
+
+console.log(report.summary); // { critical, high, medium, low, info, total }
+writeFileSync('results.sarif', generateSarifReport(report));
+process.exitCode = determineExitCode(report, 'HIGH');
 ```
 
 ---
 
-## 🧭 Adopción en proyectos existentes
+## Limitations
 
-En una API con historia, la primera auditoría suele arrojar decenas de hallazgos y bloquear el pipeline desde el día uno. El **baseline** registra la deuda existente para que el CI solo falle por hallazgos **nuevos**:
+Guardrail API is a fast first line of defense, not a replacement for a full DAST scanner (such as OWASP ZAP or Burp Suite) or a penetration test.
 
-```bash
-# 1. Registrar los hallazgos actuales (crea .guardrail-baseline.json)
-guardrail-api audit -s ./openapi.yaml --static-only --update-baseline
+- Static rules can only judge what the spec declares. An incomplete or outdated contract produces incomplete results.
+- Dynamic probes are deliberately light: a few requests per operation, no crawling and no login flows (pass a token with `-H`).
+- In safe mode, operations that change state are not probed.
+- Authorization between users (BOLA/IDOR), rate limiting and business logic flaws are not tested yet.
 
-# 2. Versionar el baseline junto al código
-git add .guardrail-baseline.json
+---
 
-# 3. En CI: solo los hallazgos que no están en el baseline cuentan para --fail-on
-guardrail-api audit -s ./openapi.yaml --static-only --baseline .guardrail-baseline.json --fail-on high
+## Command reference
+
+```text
+guardrail-api audit [options]
+
+  -s, --spec <pathOrUrl>     OpenAPI/Swagger spec, local path or URL (required)
+  -t, --target <url>         Base URL of the running API for dynamic probes
+  -c, --config <path>        Config file (default: ./.guardrailrc.json)
+      --static-only          Run only static analysis
+      --dynamic-only         Run only dynamic probes
+      --allow-destructive    Also send POST/PUT/PATCH/DELETE probes
+      --fail-on <severity>   critical | high | medium | low | info (default: critical)
+  -f, --format <format>      console | json | markdown | html | sarif (default: console)
+  -o, --output <path>        Write the report to a file
+      --timeout <ms>         Per-request timeout (default: config or 5000)
+  -H, --header <k:v...>      Extra HTTP headers for dynamic requests
+      --baseline <file>      Only findings not in this baseline count
+      --update-baseline      Write current findings to the baseline
+  -h, --help                 Show help
+  -V, --version              Show version
 ```
 
-- Formato: `{ "version": 1, "generatedAt": "...", "findings": [{ "fingerprint", "ruleId", "method", "path", "title" }] }`, ordenado para que los diffs sean estables. La identidad de cada hallazgo es su huella estable (regla, método, ruta, título y parámetro), por lo que no cambia entre ejecuciones.
-- Los hallazgos del baseline **no** aparecen en `findings` ni en `summary`, pero siguen disponibles en el informe JSON bajo `baseline.findings`; la consola muestra `N finding(s) suppressed by baseline`.
-- Las entradas del baseline que ya no se detectan (corregidas) se listan en `baseline.stale` y la consola sugiere refrescarlo con `--update-baseline`. Ejecuta el baseline con el mismo alcance (`--static-only`, `--target`…) con que lo generaste; de lo contrario, los hallazgos dinámicos aparecerán como obsoletos.
-- Si el archivo indicado no existe, la auditoría falla con un error explícito (salvo con `--update-baseline`, que lo crea).
-- Con `--update-baseline` la ejecución siempre termina con código `0`, ya que todos los hallazgos quedan registrados. Los hallazgos ignorados por config o por `x-guardrail-ignore` no se escriben en el baseline.
-
 ---
 
-## ⚙️ Opciones del Comando `audit`
+## Contributing
 
-| Flag | Descripción | Por Defecto |
-| :--- | :--- | :--- |
-| `-s, --spec <pathOrUrl>` | **Requerido**. Ruta local o URL de la especificación OpenAPI (JSON o YAML). | - |
-| `-t, --target <url>` | URL base de la API en ejecución para las pruebas dinámicas. | `spec.servers[0]` |
-| `--static-only` | Ejecutar únicamente análisis estático del contrato. | `false` |
-| `--dynamic-only` | Ejecutar únicamente pruebas dinámicas contra el target. | `false` |
-| `--allow-destructive` | Incluir probes con `POST`/`PUT`/`PATCH`/`DELETE` (pueden crear, modificar o borrar datos). Solo contra entornos desechables. | `false` |
-| `--fail-on <severity>` | Nivel mínimo de severidad para retornar código de salida `1` (ver [Códigos de salida](#-códigos-de-salida)): `critical`, `high`, `medium`, `low`, `info`. | `critical` |
-| `-f, --format <format>` | Formato de salida: `console`, `json`, `markdown`, `html`. | `console` |
-| `-o, --output <path>` | Guardar el informe generado en la ruta indicada. | - |
-| `--timeout <ms>` | Tiempo límite por petición HTTP en milisegundos. | `5000` |
-| `-H, --header <key:val...>` | Cabeceras HTTP adicionales para las peticiones dinámicas. | - |
-| `--baseline <file>` | Archivo baseline: los hallazgos registrados en él se reportan pero no cuentan para el resumen ni para `--fail-on`. | `baseline` del config |
-| `--update-baseline` | Escribe (o sobrescribe) el baseline con los hallazgos actuales, en `--baseline`, en `baseline` del config o en `.guardrail-baseline.json`. | `false` |
+Bug reports, rule ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for the development setup and how to add a rule, and [SECURITY.md](SECURITY.md) to report a vulnerability privately.
 
----
+## License
 
-## 🚦 Códigos de Salida
-
-| Código | Significado |
-| :--- | :--- |
-| `0` | Auditoría superada: ningún hallazgo alcanza el umbral `--fail-on`. |
-| `1` | Hay hallazgos con severidad igual o superior a `--fail-on`. |
-| `2` | Error del escáner: error fatal (especificación ilegible, configuración inválida), argumentos inválidos, una regla falló al ejecutarse, o se solicitó análisis dinámico y el target fue inaccesible (todas las peticiones fallaron a nivel de red). |
-
-El código `2` tiene prioridad sobre `1`: un escaneo incompleto no se puede considerar un resultado fiable.
-
-### Cobertura dinámica y errores en el informe
-
-Cuando se ejecuta el análisis dinámico, el informe (JSON) incluye `coverage`:
-
-```json
-"coverage": {
-  "requests": { "sent": 12, "responded": 10, "networkErrors": 2, "timeouts": 1, "statusCodes": { "200": 4, "401": 5, "404": 1 } },
-  "targetReachable": true,
-  "inconclusive": [
-    { "ruleId": "DY-001", "method": "GET", "path": "/users/{userId}", "reason": "HTTP 404", "statusCode": 404 }
-  ]
-}
-```
-
-- `inconclusive`: operaciones protegidas en las que DY-001 obtuvo `404`/`405` o un error de red; no cuentan como aprobadas. Configura `pathParams` o añade `example` a la especificación para cubrirlas.
-- `errors` (siempre presente): reglas que fallaron al ejecutarse (`ruleId`, `ruleName`, `category`, `message`). Ya no aparecen como hallazgos `INFO`.
-
-La salida de consola y Markdown muestran un resumen de peticiones y avisos (peticiones fallidas, operaciones inconclusas).
-
----
-
-## 🛡️ Catálogo de Reglas de Seguridad
-
-### Reglas Estáticas (SAST)
-- <a id="st-001"></a>**`ST-001: Missing Authentication Scheme`**:
-  Verifica si los endpoints o la especificación carecen de esquemas de autenticación (JWT/Bearer, API Key, OAuth2). Las operaciones con `security: []` explícito (opt-out documentado) y las peticiones `OPTIONS` (preflight CORS) no se reportan.
-- <a id="st-002"></a>**`ST-002: Strict Parameter & Schema Validation`**:
-  Analiza parámetros y request bodies (recorriendo recursivamente `properties`, `items`, `allOf`/`oneOf`/`anyOf` y `additionalProperties`, con protección contra referencias circulares y límite de profundidad). Para mantener el ruido bajo:
-  - **Parámetros sin tipo** (`MEDIUM`): un hallazgo por parámetro.
-  - **Entradas sin límites** (`LOW`): como máximo **un hallazgo por operación** que lista los parámetros y propiedades del body (con su ruta JSON, p. ej. `body.address.zip`) sin `maxLength`/`pattern`/`enum`/`format` (cadenas) o `minimum`/`maximum` (números).
-  - **Request body sin tipo** (`HIGH`): body sin `type`, `properties`, `items` ni composición.
-  - **Mass Assignment** (`MEDIUM`): solo cuando un objeto del body que no declara `additionalProperties: false` contiene propiedades `readOnly: true` o con nombres de estado controlado por el servidor: `role`, `roles`, `admin`, `isAdmin`, `superuser`, `isSuperuser`, `staff`, `isStaff`, `permissions`, `privileges`, `scopes`, `balance`, `credit(s)`, `verified`, `isVerified`, `emailVerified`, `approved`, `isApproved`, `ownerId`, `tenantId`, `passwordHash`, `hashedPassword`, `passwordSalt`, `salt` (se comparan sin distinguir mayúsculas, `_` ni `-`). Nombres genéricos como `status` o `password` se excluyen a propósito. Un objeto abierto sin propiedades sensibles ya no se reporta.
-- <a id="st-003"></a>**`ST-003: Unprotected Sensitive Endpoints`**:
-  Identifica endpoints administrativos o de recursos sensibles (`/admin`, `/users`, `/accounts`, etc.) y métodos destructivos (`DELETE`, `PUT`, `PATCH`) expuestos sin autenticación. Los recursos privilegiados (`/admin`, `/roles`, `/secrets`, `/billing`...) son `CRITICAL`; los genéricos (`/users`, `/accounts`, `/settings`) son `HIGH`. Los endpoints de arranque de autenticación (`/login`, `/signup`, `/register`, `/oauth`, `/token`, `/refresh`, `/forgot-password`...) se excluyen, porque deben ser públicos por diseño.
-
-### Reglas Dinámicas (DAST)
-- <a id="dy-001"></a>**`DY-001: Missing Authentication Enforcement`**:
-  Intenta consumir endpoints documentados como protegidos sin enviar credenciales. Dispara alerta `CRÍTICA` si la API responde con `200 OK` u otro código de éxito en lugar de `401 Unauthorized` o `403 Forbidden`. Las respuestas `404`/`405` y los errores de red se registran como inconclusos en `coverage.inconclusive`.
-- <a id="dy-002"></a>**`DY-002: Security Headers Validation`**:
-  Verifica la presencia de `X-Content-Type-Options: nosniff`, `Strict-Transport-Security`, `X-Frame-Options` / CSP `frame-ancestors`, `Content-Security-Policy`, y alerta ante fugas de versión en `X-Powered-By` y `Server`.
-- <a id="dy-003"></a>**`DY-003: CORS Misconfiguration Check`**:
-  Envía peticiones con `Origin: https://malicious-domain.com` y detecta orígenes arbitrarios reflejados, orígenes con credenciales activas (`Access-Control-Allow-Credentials: true`) y comodines `*` en endpoints autenticados.
-- <a id="dy-004"></a>**`DY-004: Input Validation Fuzzing & Error Handling`**:
-  Envía entradas malformadas y tipos inconsistentes. Alerta con severidad `ALTA` si la API colapsa con `500 Internal Server Error` en vez de responder con una excepción controlada (`400 Bad Request` o `422 Unprocessable Entity`).
-
----
-
-## 🔄 Integración con GitHub Actions
-
-El paquete está publicado en npm, por lo que no es necesario clonar ni compilar el proyecto: basta con `npx guardrail-api@latest`. Para subir el reporte a GitHub Code Scanning con `github/codeql-action/upload-sarif`, el job necesita el permiso `security-events: write` (y `contents: read` para el checkout).
-
-```yaml
-name: API Security Audit
-
-on:
-  push:
-    branches: [main]
-  pull_request:
-
-jobs:
-  security-audit:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      security-events: write # requerido por upload-sarif
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: Run Guardrail API Security Audit
-        run: |
-          npx --yes guardrail-api@latest audit \
-            --spec ./docs/openapi.yaml \
-            --target https://staging-api.example.com \
-            --fail-on critical \
-            --format sarif \
-            --output results.sarif
-
-      - name: Upload SARIF to GitHub Code Scanning
-        uses: github/codeql-action/upload-sarif@v3
-        if: always()
-        with:
-          sarif_file: results.sarif
-```
-
-> Ejecuta el comando desde la raíz del repositorio: el reporte SARIF usa rutas relativas a ese directorio (`uriBaseId: %SRCROOT%`) para que GitHub enlace cada alerta al archivo de la especificación.
-
-### ¿Qué incluye el reporte SARIF?
-
-- **Ubicación exacta (`region`)**: para especificaciones locales (JSON o YAML) cada hallazgo apunta a la línea y columna de la operación (`paths./pets/{id}.get`), del parámetro afectado o del `requestBody`; los hallazgos globales apuntan a `security` / `components.securitySchemes` (estáticos) o a `servers` (dinámicos). Las especificaciones remotas (URL) se reportan sin región.
-- **Seguimiento entre ejecuciones (`partialFingerprints`)**: huella estable `guardrailFingerprint/v1` para que GitHub cierre o deduplique alertas correctamente.
-- **Severidad (`security-severity`)**: `CRITICAL` → 9.5, `HIGH` → 8.0, `MEDIUM` → 5.5, `LOW` → 3.0, `INFO` → 1.0. Cada regla toma la severidad más alta entre su severidad por defecto y los hallazgos de la ejecución; el `level` de cada resultado (`error` / `warning` / `note`) sigue la severidad del hallazgo.
-- **Metadatos de regla**: `tags` (`security`, `sast`/`dast`, CWE), `precision` y `helpUri` hacia la entrada de la regla en el catálogo de este README (por ejemplo [`#st-001`](#st-001)).
-
----
-
-## 🧪 Pruebas Automatizadas
-
-```bash
-# Ejecutar suite completa de tests unitarios y de integración con Vitest
-pnpm test
-```
+[MIT](LICENSE)
