@@ -29,7 +29,8 @@ export function createAuditCommand(): Command {
       'console'
     )
     .option('-o, --output <path>', 'Output file path to save report')
-    .option('--timeout <ms>', 'Request timeout in milliseconds', '5000')
+    // No commander default: it would always override `timeout` from the config file.
+    .option('--timeout <ms>', 'Request timeout in milliseconds (default: config "timeout" or 5000)')
     .option(
       '-H, --header <headers...>',
       'Custom HTTP headers in Key:Value format (e.g. -H "Authorization: Bearer token")'
@@ -66,6 +67,17 @@ export function createAuditCommand(): Command {
           process.exit(EXIT_CODES.SCANNER_ERROR);
         }
 
+        let timeout: number | undefined;
+        if (options.timeout !== undefined) {
+          timeout = Number(options.timeout);
+          if (!Number.isInteger(timeout) || timeout <= 0) {
+            console.error(
+              pc.red(`Error: Invalid --timeout '${options.timeout}'. Must be a positive integer (milliseconds).`)
+            );
+            process.exit(EXIT_CODES.SCANNER_ERROR);
+          }
+        }
+
         // Parse custom headers
         const customHeaders: Record<string, string> = {};
         if (Array.isArray(options.header)) {
@@ -98,7 +110,7 @@ export function createAuditCommand(): Command {
           targetUrl: options.target,
           staticOnly: Boolean(options.staticOnly),
           dynamicOnly: Boolean(options.dynamicOnly),
-          timeout: options.timeout ? parseInt(options.timeout, 10) : undefined,
+          timeout,
           customHeaders,
           allowDestructive,
           config: config || undefined,
