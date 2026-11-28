@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { AuditReport } from '../engine/runner.js';
+import { getScannerProblems, type AuditReport } from '../engine/runner.js';
 import { fingerprintFinding } from '../engine/fingerprint.js';
 import { findRuleById } from '../rules/registry.js';
 import { SEVERITY_LEVELS } from '../rules/types.js';
@@ -103,6 +103,83 @@ function toSarifRuleName(text: string): string {
     .join('');
 }
 
+interface SarifNotification {
+  level: 'error' | 'warning';
+  message: { text: string };
+  descriptor?: { id: string };
+  associatedRule?: { id: string; index?: number };
+  properties?: Record<string, unknown>;
+}
+
+function ruleReference(ruleId: string, ruleIndex: Map<string, number>) {
+  const index = ruleIndex.get(ruleId);
+  return {
+    descriptor: { id: ruleId },
+    associatedRule: index === undefined ? { id: ruleId } : { id: ruleId, index },
+  };
+}
+
+/**
+ * Scanner problems as SARIF tool execution notifications: rule crashes and an
+ * unreachable target are errors (the scan is incomplete); partial network failures
+ * and inconclusive probes are warnings (results may be incomplete).
+ */
+export function buildToolExecutionNotifications(
+  report: Pick<AuditReport, 'errors' | 'coverage'>,
+  ruleIndex: Map<string, number> = new Map()
+): SarifNotification[] {
+  const notifications: SarifNotification[] = [];
+
+  for (const e of report.errors ?? []) {
+    notifications.push({
+      level: 'error',
+      message: { text: `Rule ${e.ruleId} (${e.ruleName}) failed: ${e.message}` },
+      ...ruleReference(e.ruleId, ruleIndex),
+      properties: { category: e.category },
+    });
+  }
+
+  const coverage = report.coverage;
+  if (coverage) {
+    const { sent, networkErrors, timeouts } = coverage.requests;
+    if (!coverage.targetReachable) {
+      notifications.push({
+        level: 'error',
+        message: {
+          text: `Target unreachable: all ${sent} dynamic request(s) failed at network level (${networkErrors} network error(s)). Dynamic results are not meaningful.`,
+        },
+        properties: { requests: coverage.requests },
+      });
+    } else if (networkErrors > 0) {
+      notifications.push({
+        level: 'warning',
+        message: {
+          text: `${networkErrors} of ${sent} dynamic request(s) failed at network level (${timeouts} timeout(s)).`,
+        },
+        properties: { requests: coverage.requests },
+      });
+    }
+
+    for (const entry of coverage.inconclusive) {
+      notifications.push({
+        level: 'warning',
+        message: {
+          text: `${entry.ruleId} inconclusive for ${entry.method} ${entry.path}: ${entry.reason}.`,
+        },
+        ...ruleReference(entry.ruleId, ruleIndex),
+        properties: {
+          method: entry.method,
+          path: entry.path,
+          reason: entry.reason,
+          ...(entry.statusCode !== undefined ? { statusCode: entry.statusCode } : {}),
+        },
+      });
+    }
+  }
+
+  return notifications;
+}
+
 export function generateSarifReport(report: AuditReport, options: SarifOptions = {}): string {
   const srcRoot = path.resolve(options.srcRoot ?? process.cwd());
   const artifactLocation = toArtifactLocation(report.specSource, srcRoot);
@@ -187,6 +264,7 @@ export function generateSarifReport(report: AuditReport, options: SarifOptions =
     };
   });
 
+  const notifications = buildToolExecutionNotifications(report, ruleIndex);
   const toolVersion = getToolVersion();
   const run: Record<string, unknown> = {
     tool: {
@@ -200,9 +278,11 @@ export function generateSarifReport(report: AuditReport, options: SarifOptions =
     },
     invocations: [
       {
-        executionSuccessful: true,
+        // False when the scan is incomplete (rule crashes, unreachable target): see getScannerProblems
+        executionSuccessful: getScannerProblems(report).length === 0,
         startTimeUtc: report.startTime,
         endTimeUtc: report.endTime,
+        ...(notifications.length > 0 ? { toolExecutionNotifications: notifications } : {}),
       },
     ],
     results,

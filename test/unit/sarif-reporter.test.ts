@@ -175,3 +175,84 @@ describe('SARIF 2.1.0 Reporter for GitHub Code Scanning', () => {
     expect(Number(SECURITY_SEVERITY_SCORES.LOW)).toBeLessThan(4.0);
   });
 });
+
+describe('SARIF tool execution notifications', () => {
+  const requests = (over: Partial<NonNullable<AuditReport['coverage']>['requests']> = {}) => ({
+    sent: 4,
+    responded: 4,
+    networkErrors: 0,
+    timeouts: 0,
+    statusCodes: { '200': 4 },
+    ...over,
+  });
+
+  it('a complete scan is successful and has no notifications', async () => {
+    const report = await runAudit({ specPathOrUrl: fixturePath, staticOnly: true });
+    const invocation = sarifFor(report).runs[0].invocations[0];
+    expect(invocation.executionSuccessful).toBe(true);
+    expect(invocation.toolExecutionNotifications).toBeUndefined();
+  });
+
+  it('reports rule execution errors as error notifications and marks the run unsuccessful', async () => {
+    const base = await runAudit({ specPathOrUrl: fixturePath, staticOnly: true });
+    const report: AuditReport = {
+      ...base,
+      errors: [{ ruleId: 'ST-001', ruleName: 'Missing Security', category: 'static', message: 'boom' }],
+    };
+    const run = sarifFor(report).runs[0];
+    const invocation = run.invocations[0];
+
+    expect(invocation.executionSuccessful).toBe(false);
+    expect(invocation.toolExecutionNotifications).toHaveLength(1);
+    const [n] = invocation.toolExecutionNotifications;
+    expect(n.level).toBe('error');
+    expect(n.descriptor).toEqual({ id: 'ST-001' });
+    expect(n.message.text).toContain('boom');
+    // Links to the rule descriptor when the rule also has results
+    const index = run.tool.driver.rules.findIndex((r: any) => r.id === 'ST-001');
+    expect(n.associatedRule).toEqual(index >= 0 ? { id: 'ST-001', index } : { id: 'ST-001' });
+  });
+
+  it('reports an unreachable target as an error and the run as unsuccessful', async () => {
+    const base = await runAudit({ specPathOrUrl: fixturePath, staticOnly: true });
+    const report: AuditReport = {
+      ...base,
+      findings: [],
+      coverage: {
+        requests: requests({ responded: 0, networkErrors: 4, statusCodes: {} }),
+        targetReachable: false,
+        inconclusive: [],
+      },
+    };
+    const invocation = sarifFor(report).runs[0].invocations[0];
+    expect(invocation.executionSuccessful).toBe(false);
+    expect(invocation.toolExecutionNotifications).toEqual([
+      expect.objectContaining({ level: 'error', message: { text: expect.stringContaining('Target unreachable') } }),
+    ]);
+  });
+
+  it('reports partial network failures and inconclusive probes as warnings without failing the run', async () => {
+    const base = await runAudit({ specPathOrUrl: fixturePath, staticOnly: true });
+    const report: AuditReport = {
+      ...base,
+      findings: [],
+      coverage: {
+        requests: requests({ responded: 3, networkErrors: 1, timeouts: 1 }),
+        targetReachable: true,
+        inconclusive: [{ ruleId: 'DY-001', method: 'GET', path: '/pets/{id}', reason: 'HTTP 404', statusCode: 404 }],
+      },
+    };
+    const invocation = sarifFor(report).runs[0].invocations[0];
+    expect(invocation.executionSuccessful).toBe(true);
+
+    const notes = invocation.toolExecutionNotifications;
+    expect(notes).toHaveLength(2);
+    expect(notes.every((n: any) => n.level === 'warning')).toBe(true);
+    expect(notes[0].message.text).toContain('1 of 4');
+    expect(notes[1]).toMatchObject({
+      descriptor: { id: 'DY-001' },
+      associatedRule: { id: 'DY-001' },
+      properties: { method: 'GET', path: '/pets/{id}', statusCode: 404 },
+    });
+  });
+});
