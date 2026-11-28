@@ -11,7 +11,7 @@
 **Guardrail API** es una herramienta de línea de comandos (CLI) diseñada para auditar la seguridad de APIs modernas mediante un enfoque híbrido:
 1. **Análisis Estático (OpenAPI Spec Linting)**: Inspecciona contratos OpenAPI/Swagger (JSON o YAML) en busca de esquemas de autenticación ausentes, validaciones débiles de tipos o parámetros, y endpoints críticos expuestos.
 2. **Análisis Dinámico Ligero (DAST / Contract-Driven Probing)**: Ejecuta pruebas activas contra la API en vivo para verificar la obligatoriedad de autenticación, cabeceras HTTP de seguridad, configuraciones permisivas de CORS y manejo robusto de excepciones ante fuzzing de tipos (esperando `400 Bad Request` en lugar de fallos internos `500`).
-3. **CI/CD Ready**: Permite definir umbrales de fallo (`--fail-on critical`) retornando código de salida `1` para pausar o cancelar pipelines en GitHub Actions, GitLab CI, etc.
+3. **CI/CD Ready**: Permite definir umbrales de fallo (`--fail-on critical`) retornando código de salida `1` para pausar o cancelar pipelines en GitHub Actions, GitLab CI, etc. Si el escaneo no pudo completarse (target inaccesible, error de una regla) retorna `2`, nunca un falso "PASS" (ver [Códigos de salida](#-códigos-de-salida)).
 
 ---
 
@@ -104,7 +104,11 @@ Puedes crear un archivo `.guardrailrc.json` en la raíz de tu proyecto para igno
   },
   "timeout": 8000,
   "allowDestructive": false,
-  "credentialHeaders": ["X-Auth-Token"]
+  "credentialHeaders": ["X-Auth-Token"],
+  "pathParams": {
+    "userId": "42",
+    "orderId": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+  }
 }
 ```
 
@@ -118,6 +122,10 @@ Puedes crear un archivo `.guardrailrc.json` en la raíz de tu proyecto para igno
 - `ignore.rules`: IDs de reglas a ignorar en todo el proyecto.
 - `baseline`: ruta (relativa al directorio de trabajo) del archivo baseline; equivalente a `--baseline`. Ver [Adopción en proyectos existentes](#-adopción-en-proyectos-existentes).
 - `allowDestructive`: equivalente a `--allow-destructive`.
+- `pathParams`: valores reales para los parámetros de ruta usados en los probes dinámicos, indexados por nombre del parámetro (`/users/{userId}` → `/users/42`). Usa IDs que existan en el entorno auditado: si la URL de muestra responde `404`, DY-001 no puede verificar la autenticación y la operación queda como *inconclusa*. Si un parámetro no está en `pathParams`, el valor se resuelve en este orden:
+  1. `example` / `examples` (primer valor) del parámetro en la especificación.
+  2. `schema.example`, `schema.examples[0]`, `schema.default`, `schema.enum[0]`.
+  3. Valor por tipo/formato: `integer`/`number` → `1` (o `minimum` si está definido), `format: uuid` → un UUID fijo válido, `date` → `2024-01-01`, `string` → `test`, sin tipo → `1`.
 - `credentialHeaders`: cabeceras adicionales que contienen credenciales. Se eliminan de los probes no autenticados (DY-001), junto con `Authorization`, `Cookie`, `Proxy-Authorization`, `X-API-Key` y las cabeceras `apiKey` declaradas en `securitySchemes`.
 - **`rules`** (opcional): sobrescribe la severidad de todos los hallazgos de una regla. Acepta `critical`, `high`, `medium`, `low`, `info` (sin distinguir mayúsculas/minúsculas) u `off` para descartar los hallazgos de esa regla. Se aplica antes de calcular el resumen y el umbral `failOn`.
 
@@ -186,13 +194,44 @@ guardrail-api audit -s ./openapi.yaml --static-only --baseline .guardrail-baseli
 | `--static-only` | Ejecutar únicamente análisis estático del contrato. | `false` |
 | `--dynamic-only` | Ejecutar únicamente pruebas dinámicas contra el target. | `false` |
 | `--allow-destructive` | Incluir probes con `POST`/`PUT`/`PATCH`/`DELETE` (pueden crear, modificar o borrar datos). Solo contra entornos desechables. | `false` |
-| `--fail-on <severity>` | Nivel mínimo de severidad para retornar código de salida `1`: `critical`, `high`, `medium`, `low`, `info`. | `critical` |
+| `--fail-on <severity>` | Nivel mínimo de severidad para retornar código de salida `1` (ver [Códigos de salida](#-códigos-de-salida)): `critical`, `high`, `medium`, `low`, `info`. | `critical` |
 | `-f, --format <format>` | Formato de salida: `console`, `json`, `markdown`, `html`. | `console` |
 | `-o, --output <path>` | Guardar el informe generado en la ruta indicada. | - |
 | `--timeout <ms>` | Tiempo límite por petición HTTP en milisegundos. | `5000` |
 | `-H, --header <key:val...>` | Cabeceras HTTP adicionales para las peticiones dinámicas. | - |
 | `--baseline <file>` | Archivo baseline: los hallazgos registrados en él se reportan pero no cuentan para el resumen ni para `--fail-on`. | `baseline` del config |
 | `--update-baseline` | Escribe (o sobrescribe) el baseline con los hallazgos actuales, en `--baseline`, en `baseline` del config o en `.guardrail-baseline.json`. | `false` |
+
+---
+
+## 🚦 Códigos de Salida
+
+| Código | Significado |
+| :--- | :--- |
+| `0` | Auditoría superada: ningún hallazgo alcanza el umbral `--fail-on`. |
+| `1` | Hay hallazgos con severidad igual o superior a `--fail-on`. |
+| `2` | Error del escáner: error fatal (especificación ilegible, configuración inválida), argumentos inválidos, una regla falló al ejecutarse, o se solicitó análisis dinámico y el target fue inaccesible (todas las peticiones fallaron a nivel de red). |
+
+El código `2` tiene prioridad sobre `1`: un escaneo incompleto no se puede considerar un resultado fiable.
+
+### Cobertura dinámica y errores en el informe
+
+Cuando se ejecuta el análisis dinámico, el informe (JSON) incluye `coverage`:
+
+```json
+"coverage": {
+  "requests": { "sent": 12, "responded": 10, "networkErrors": 2, "timeouts": 1, "statusCodes": { "200": 4, "401": 5, "404": 1 } },
+  "targetReachable": true,
+  "inconclusive": [
+    { "ruleId": "DY-001", "method": "GET", "path": "/users/{userId}", "reason": "HTTP 404", "statusCode": 404 }
+  ]
+}
+```
+
+- `inconclusive`: operaciones protegidas en las que DY-001 obtuvo `404`/`405` o un error de red; no cuentan como aprobadas. Configura `pathParams` o añade `example` a la especificación para cubrirlas.
+- `errors` (siempre presente): reglas que fallaron al ejecutarse (`ruleId`, `ruleName`, `category`, `message`). Ya no aparecen como hallazgos `INFO`.
+
+La salida de consola y Markdown muestran un resumen de peticiones y avisos (peticiones fallidas, operaciones inconclusas).
 
 ---
 
@@ -212,7 +251,7 @@ guardrail-api audit -s ./openapi.yaml --static-only --baseline .guardrail-baseli
 
 ### Reglas Dinámicas (DAST)
 - <a id="dy-001"></a>**`DY-001: Missing Authentication Enforcement`**:
-  Intenta consumir endpoints documentados como protegidos sin enviar credenciales. Dispara alerta `CRÍTICA` si la API responde con `200 OK` u otro código de éxito en lugar de `401 Unauthorized` o `403 Forbidden`.
+  Intenta consumir endpoints documentados como protegidos sin enviar credenciales. Dispara alerta `CRÍTICA` si la API responde con `200 OK` u otro código de éxito en lugar de `401 Unauthorized` o `403 Forbidden`. Las respuestas `404`/`405` y los errores de red se registran como inconclusos en `coverage.inconclusive`.
 - <a id="dy-002"></a>**`DY-002: Security Headers Validation`**:
   Verifica la presencia de `X-Content-Type-Options: nosniff`, `Strict-Transport-Security`, `X-Frame-Options` / CSP `frame-ancestors`, `Content-Security-Policy`, y alerta ante fugas de versión en `X-Powered-By` y `Server`.
 - <a id="dy-003"></a>**`DY-003: CORS Misconfiguration Check`**:

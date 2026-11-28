@@ -14,6 +14,11 @@ export interface GuardrailConfig {
   credentialHeaders?: string[];
   /** Path to a baseline file (relative to the working directory). */
   baseline?: string;
+  /**
+   * Values for path parameters used by dynamic probes, keyed by parameter name
+   * (e.g. `{ "userId": "42" }`). Take precedence over spec examples and defaults.
+   */
+  pathParams?: Record<string, string>;
   ignore?: {
     /** Exact paths or globs (`/admin/**`, `/v1/*\/health`), optionally method-prefixed (`DELETE /users/*`). */
     endpoints?: string[];

@@ -1,0 +1,37 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "Path Examples API", "version": "1.0.0" },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": { "type": "http", "scheme": "bearer" }
+    }
+  },
+  "security": [{ "bearerAuth": [] }],
+  "paths": {
+    "/users/{userId}": {
+      "get": {
+        "parameters": [
+          { "name": "userId", "in": "path", "required": true, "example": 42, "schema": { "type": "integer" } }
+        ],
+        "responses": { "200": { "description": "ok" }, "401": { "description": "unauthorized" } }
+      }
+    },
+    "/accounts/{accountId}": {
+      "get": {
+        "parameters": [
+          { "name": "accountId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": { "200": { "description": "ok" }, "401": { "description": "unauthorized" } }
+      }
+    },
+    "/stores/{storeId}/items/{itemId}": {
+      "get": {
+        "parameters": [
+          { "name": "storeId", "in": "path", "required": true, "schema": { "type": "string", "example": "main" } },
+          { "name": "itemId", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 100 } }
+        ],
+        "responses": { "200": { "description": "ok" }, "401": { "description": "unauthorized" } }
+      }
+    }
+  }
+}

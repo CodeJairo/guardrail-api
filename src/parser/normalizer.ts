@@ -116,8 +116,10 @@ export function normalizeSpec(
           in: p.in,
           required: Boolean(p.required),
           type: p.schema?.type || p.type,
-          schema: p.schema || (p.type ? { type: p.type, format: p.format } : undefined),
+          schema: p.schema || swagger2ParamSchema(p),
           description: p.description,
+          example: p.example ?? p['x-example'],
+          examples: p.examples,
         });
       }
 
@@ -158,4 +160,25 @@ export function normalizeSpec(
     securitySchemes,
     operations,
   };
+}
+
+/** Swagger 2.0 non-body parameters carry their schema keywords inline. */
+function swagger2ParamSchema(p: any): Record<string, unknown> | undefined {
+  if (!p.type) return undefined;
+  const schema: Record<string, unknown> = {};
+  for (const key of [
+    'type',
+    'format',
+    'default',
+    'enum',
+    'minimum',
+    'maximum',
+    'exclusiveMinimum',
+    'minLength',
+    'maxLength',
+    'x-example',
+  ]) {
+    if (p[key] !== undefined) schema[key] = p[key];
+  }
+  return schema;
 }

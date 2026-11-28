@@ -2,10 +2,10 @@ import { parseAndNormalizeSpec } from '../parser/index.js';
 import { annotateFindingLocations } from '../parser/source-map.js';
 import { collectCredentialHeaderNames, createHttpClient, isSafeMethod } from './http-client.js';
 import { getDynamicRules, getStaticRules } from '../rules/registry.js';
-import type { Finding, Severity } from '../rules/types.js';
+import type { Finding, InconclusiveOperation, RequestStats, Severity } from '../rules/types.js';
 import type { GuardrailConfig } from '../config/loader.js';
 import { applyRuleSeverityOverrides } from './severity-overrides.js';
-import { applySuppressions, type SuppressionSummary } from './suppression.js';
+import { applySuppressions, matchesEndpointPattern, type SuppressionSummary } from './suppression.js';
 import { applyBaselineToReport, resolveBaseline, type Baseline, type BaselineReport } from './baseline.js';
 
 export interface AuditOptions {
@@ -17,6 +17,8 @@ export interface AuditOptions {
   customHeaders?: Record<string, string>;
   /** Allow POST/PUT/PATCH/DELETE dynamic probes. Defaults to false (safe mode). */
   allowDestructive?: boolean;
+  /** Path parameter values keyed by name. Merged over `config.pathParams`. */
+  pathParams?: Record<string, string>;
   config?: GuardrailConfig;
   /**
    * Baseline to compare against: a loaded baseline, a file path, `null` to
@@ -24,6 +26,33 @@ export interface AuditOptions {
    */
   baseline?: Baseline | string | null;
 }
+
+/** What the dynamic analysis actually managed to exercise. */
+export interface DynamicCoverage {
+  /** Request statistics collected by the HTTP client across all dynamic rules. */
+  requests: RequestStats;
+  /** False when requests were sent but none got an HTTP response (target unreachable). */
+  targetReachable: boolean;
+  /** Operations whose probe could not reach a verdict (e.g. 404 on the sample URL). */
+  inconclusive: InconclusiveOperation[];
+}
+
+/** A rule that crashed while running. Kept apart from findings: it is a scanner problem. */
+export interface RuleExecutionError {
+  ruleId: string;
+  ruleName: string;
+  category: 'static' | 'dynamic';
+  message: string;
+}
+
+/** CLI exit codes: 0 = passed, 1 = findings at/above threshold, 2 = scanner error. */
+export const EXIT_CODES = {
+  PASSED: 0,
+  FINDINGS: 1,
+  SCANNER_ERROR: 2,
+} as const;
+
+export type ExitCode = (typeof EXIT_CODES)[keyof typeof EXIT_CODES];
 
 export interface DynamicScope {
   /** 'safe' only sends GET/HEAD/OPTIONS; 'destructive' also sends state-changing methods. */
@@ -58,6 +87,10 @@ export interface AuditReport {
   suppressed?: SuppressionSummary;
   /** Present only when a baseline was used. */
   baseline?: BaselineReport;
+  /** Present only when dynamic analysis ran. */
+  coverage?: DynamicCoverage;
+  /** Rules that failed to execute. Non-empty means the audit is incomplete. */
+  errors: RuleExecutionError[];
 }
 
 export async function runAudit(options: AuditOptions): Promise<AuditReport> {
@@ -70,6 +103,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditReport> {
   const baseline = resolveBaseline(options.baseline, options.config?.baseline);
 
   const findings: Finding[] = [];
+  const errors: RuleExecutionError[] = [];
 
   // 2. Static Analysis
   if (!options.dynamicOnly) {
@@ -82,13 +116,11 @@ export async function runAudit(options: AuditOptions): Promise<AuditReport> {
         });
         findings.push(...ruleFindings);
       } catch (err: any) {
-        findings.push({
+        errors.push({
           ruleId: rule.id,
-          title: `Error Executing Static Rule ${rule.name}`,
-          severity: 'INFO',
+          ruleName: rule.name,
           category: 'static',
-          message: `Internal rule execution error: ${err.message || err}`,
-          remediation: 'Check specification validity or submit bug report.',
+          message: err?.message || String(err),
         });
       }
     }
@@ -104,6 +136,9 @@ export async function runAudit(options: AuditOptions): Promise<AuditReport> {
 
   const allowDestructive = options.allowDestructive ?? options.config?.allowDestructive ?? false;
   let dynamicScope: DynamicScope | undefined;
+  let coverage: DynamicCoverage | undefined;
+  const inconclusive: InconclusiveOperation[] = [];
+  const pathParams = { ...options.config?.pathParams, ...options.pathParams };
 
   if (!options.staticOnly && targetUrl) {
     const client = createHttpClient({
@@ -135,19 +170,26 @@ export async function runAudit(options: AuditOptions): Promise<AuditReport> {
           client,
           customHeaders: mergedHeaders,
           timeout: effectiveTimeout,
+          pathParams,
+          reportInconclusive: (entry) => inconclusive.push(entry),
         });
         findings.push(...ruleFindings);
       } catch (err: any) {
-        findings.push({
+        errors.push({
           ruleId: rule.id,
-          title: `Error Executing Dynamic Rule ${rule.name}`,
-          severity: 'INFO',
+          ruleName: rule.name,
           category: 'dynamic',
-          message: `Network or runtime probe error: ${err.message || err}`,
-          remediation: 'Verify API accessibility and target URL configuration.',
+          message: err?.message || String(err),
         });
       }
     }
+
+    const requests = client.getStats();
+    coverage = {
+      requests,
+      targetReachable: requests.sent === 0 || requests.responded > 0,
+      inconclusive,
+    };
   }
 
   annotateFindingLocations(findings, options.specPathOrUrl);
@@ -159,6 +201,16 @@ export async function runAudit(options: AuditOptions): Promise<AuditReport> {
     spec,
     options.config
   );
+  if (coverage) {
+    // Inconclusive probes honour the same config ignores as findings
+    const ignoredRules = new Set(options.config?.ignore?.rules ?? []);
+    const ignoredEndpoints = options.config?.ignore?.endpoints ?? [];
+    coverage.inconclusive = coverage.inconclusive.filter(
+      (i) =>
+        !ignoredRules.has(i.ruleId) &&
+        !ignoredEndpoints.some((pattern) => matchesEndpointPattern(pattern, i.path, i.method))
+    );
+  }
 
   // 4. Calculate summary metrics
   const summary: AuditSummary = {
@@ -185,6 +237,8 @@ export async function runAudit(options: AuditOptions): Promise<AuditReport> {
     summary,
     dynamicScope,
     suppressed,
+    coverage,
+    errors,
   };
 
   // Findings already recorded in the baseline do not count (see baseline.ts)
@@ -209,4 +263,35 @@ export function shouldFailAudit(
     default:
       return summary.critical > 0;
   }
+}
+
+/**
+ * Reasons why the audit result cannot be trusted as complete (rule crashes,
+ * unreachable target). Empty when the scan ran fully.
+ */
+export function getScannerProblems(report: Pick<AuditReport, 'errors' | 'coverage'>): string[] {
+  const problems: string[] = [];
+  for (const e of report.errors ?? []) {
+    problems.push(`Rule ${e.ruleId} (${e.ruleName}) failed: ${e.message}`);
+  }
+  if (report.coverage && !report.coverage.targetReachable) {
+    const { sent, networkErrors } = report.coverage.requests;
+    problems.push(
+      `Target unreachable: all ${sent} dynamic request(s) failed at network level (${networkErrors} network error(s)).`
+    );
+  }
+  return problems;
+}
+
+/**
+ * Decides the CLI exit code. A scanner error (2) takes precedence over findings (1),
+ * because an incomplete scan cannot be reported as a reliable pass or fail.
+ */
+export function determineExitCode(
+  report: Pick<AuditReport, 'summary' | 'errors' | 'coverage'>,
+  failThreshold: Severity = 'CRITICAL'
+): ExitCode {
+  if (getScannerProblems(report).length > 0) return EXIT_CODES.SCANNER_ERROR;
+  if (shouldFailAudit(report.summary, failThreshold)) return EXIT_CODES.FINDINGS;
+  return EXIT_CODES.PASSED;
 }

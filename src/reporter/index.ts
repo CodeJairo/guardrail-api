@@ -83,3 +83,4 @@ export * from './json.js';
 export * from './markdown.js';
 export * from './html.js';
 export * from './sarif.js';
+export * from './coverage.js';

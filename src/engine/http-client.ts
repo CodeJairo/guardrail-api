@@ -1,5 +1,5 @@
 import axios, { type AxiosInstance, type AxiosResponse } from 'axios';
-import type { DynamicHttpClient, DynamicRequestConfig } from '../rules/types.js';
+import type { DynamicHttpClient, DynamicRequestConfig, RequestStats } from '../rules/types.js';
 
 /**
  * HTTP methods that must not change server state (RFC 9110 §9.2.1).
@@ -56,6 +56,32 @@ export class UnsafeMethodBlockedError extends Error {
   }
 }
 
+/**
+ * True when the error means the request never got an HTTP response
+ * (connection refused, DNS failure, reset, timeout...).
+ */
+export function isNetworkError(err: unknown): boolean {
+  return axios.isAxiosError(err) && !err.response;
+}
+
+export function isTimeoutError(err: unknown): boolean {
+  if (!axios.isAxiosError(err)) return false;
+  return err.code === 'ECONNABORTED' || err.code === 'ETIMEDOUT' || /timeout/i.test(err.message);
+}
+
+/** Short description of a network error, e.g. "ECONNREFUSED" or "timeout of 5000ms exceeded". */
+export function describeNetworkError(err: unknown): string {
+  if (axios.isAxiosError(err)) {
+    if (isTimeoutError(err)) return err.message || 'timeout';
+    return err.code || err.message;
+  }
+  return err instanceof Error ? err.message : String(err);
+}
+
+export function createEmptyRequestStats(): RequestStats {
+  return { sent: 0, responded: 0, networkErrors: 0, timeouts: 0, statusCodes: {} };
+}
+
 export interface CreateHttpClientOptions {
   baseUrl: string;
   timeout?: number;
@@ -89,10 +115,20 @@ export function createHttpClient(options: CreateHttpClientOptions): DynamicHttpC
     validateStatus: () => true, // capture all status codes (including 4xx and 5xx)
   });
 
+  const stats = createEmptyRequestStats();
+  const recordStatus = (status: number) => {
+    stats.responded++;
+    const key = String(status);
+    stats.statusCodes[key] = (stats.statusCodes[key] ?? 0) + 1;
+  };
+
   return {
     axios: instance,
     baseUrl: normalizedBaseUrl,
     allowDestructive,
+    getStats(): RequestStats {
+      return { ...stats, statusCodes: { ...stats.statusCodes } };
+    },
     async request<T = any>(config: DynamicRequestConfig): Promise<AxiosResponse<T>> {
       const { withoutCredentials = false, ...axiosConfig } = config;
 
@@ -106,25 +142,41 @@ export function createHttpClient(options: CreateHttpClientOptions): DynamicHttpC
           )
         : customHeaders;
 
-      return instance.request<T>({
-        ...axiosConfig,
-        headers: {
-          ...baseHeaders,
-          ...axiosConfig.headers,
-        },
-      });
+      stats.sent++;
+      try {
+        const response = await instance.request<T>({
+          ...axiosConfig,
+          headers: {
+            ...baseHeaders,
+            ...axiosConfig.headers,
+          },
+        });
+        recordStatus(response.status);
+        return response;
+      } catch (err) {
+        if (axios.isAxiosError(err) && err.response) {
+          // A caller-supplied validateStatus rejected the response: it still answered.
+          recordStatus(err.response.status);
+        } else {
+          stats.networkErrors++;
+          if (isTimeoutError(err)) stats.timeouts++;
+        }
+        throw err;
+      }
     },
   };
 }
 
 /**
- * Replaces OpenAPI path templates such as /pets/{id} with sample or fuzzed values
+ * Replaces OpenAPI path templates such as /pets/{id} with sample or fuzzed values.
+ * Callers should pass values from `resolvePathParams` (see sample-values.ts); any
+ * placeholder without a replacement falls back to '1'.
  */
 export function buildEndpointUrl(
   pathTemplate: string,
   pathParamReplacements: Record<string, string> = {}
 ): string {
-  return pathTemplate.replace(/\{([a-zA-Z0-9_-]+)\}/g, (_, paramName) => {
+  return pathTemplate.replace(/\{([a-zA-Z0-9_.-]+)\}/g, (_, paramName) => {
     if (paramName in pathParamReplacements) {
       return encodeURIComponent(pathParamReplacements[paramName]);
     }

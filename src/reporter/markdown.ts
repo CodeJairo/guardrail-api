@@ -1,4 +1,5 @@
 import type { AuditReport } from '../engine/runner.js';
+import { buildCoverageWarnings, formatRequestSummary } from './coverage.js';
 import type { Severity } from '../rules/types.js';
 
 export function generateMarkdownReport(report: AuditReport): string {
@@ -23,6 +24,34 @@ export function generateMarkdownReport(report: AuditReport): string {
   lines.push(`**Scan Duration:** ${report.durationMs}ms  `);
   lines.push(`**Total Operations Analyzed:** ${report.totalOperations}  `);
   lines.push('');
+
+  if (report.coverage) {
+    lines.push('## Dynamic Coverage');
+    lines.push('');
+    lines.push(`**Requests:** ${formatRequestSummary(report.coverage)}`);
+    lines.push('');
+    for (const warning of buildCoverageWarnings(report.coverage)) {
+      lines.push(`> ⚠️ ${warning}`);
+      lines.push('');
+    }
+    if (report.coverage.inconclusive.length > 0) {
+      lines.push('| Rule | Operation | Reason |');
+      lines.push('|:---|:---|:---|');
+      for (const i of report.coverage.inconclusive) {
+        lines.push(`| ${i.ruleId} | \`${i.method} ${i.path}\` | ${i.reason} |`);
+      }
+      lines.push('');
+    }
+  }
+
+  if (report.errors?.length > 0) {
+    lines.push('## Scanner Errors');
+    lines.push('');
+    for (const e of report.errors) {
+      lines.push(`- **${e.ruleId}** (${e.ruleName}): ${e.message}`);
+    }
+    lines.push('');
+  }
 
   lines.push('## Summary of Findings');
   lines.push('');

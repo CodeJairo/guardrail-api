@@ -1,4 +1,10 @@
-import { buildEndpointUrl, isSafeMethod } from '../../engine/http-client.js';
+import {
+  buildEndpointUrl,
+  describeNetworkError,
+  isNetworkError,
+  isSafeMethod,
+} from '../../engine/http-client.js';
+import { resolvePathParams } from '../../engine/sample-values.js';
 import type { DynamicContext, DynamicRule, Finding } from '../types.js';
 
 export const unauthenticatedProbeRule: DynamicRule = {
@@ -19,7 +25,7 @@ export const unauthenticatedProbeRule: DynamicRule = {
     );
 
     for (const op of securedOperations) {
-      const url = buildEndpointUrl(op.path);
+      const url = buildEndpointUrl(op.path, resolvePathParams(op, context.pathParams));
       const method = op.method.toUpperCase();
 
       try {
@@ -33,6 +39,19 @@ export const unauthenticatedProbeRule: DynamicRule = {
           },
           data: ['post', 'put', 'patch'].includes(op.method) ? {} : undefined,
         });
+
+        // 404/405 means the probe never reached the protected handler (wrong sample id,
+        // routing mismatch...): we cannot tell whether auth is enforced.
+        if (response.status === 404 || response.status === 405) {
+          context.reportInconclusive?.({
+            ruleId: 'DY-001',
+            method,
+            path: op.path,
+            reason: `HTTP ${response.status}`,
+            statusCode: response.status,
+          });
+          continue;
+        }
 
         // If API responds with 2xx, authentication is completely missing or bypassed
         if (response.status >= 200 && response.status < 300) {
@@ -52,8 +71,15 @@ export const unauthenticatedProbeRule: DynamicRule = {
             },
           });
         }
-      } catch {
-        // If connection fails or timeouts, let scan continue
+      } catch (err) {
+        if (!isNetworkError(err)) throw err;
+        // Connection failure / timeout: no verdict, keep scanning the remaining operations
+        context.reportInconclusive?.({
+          ruleId: 'DY-001',
+          method,
+          path: op.path,
+          reason: `network error: ${describeNetworkError(err)}`,
+        });
       }
     }
 

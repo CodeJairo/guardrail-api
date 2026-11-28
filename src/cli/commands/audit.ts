@@ -1,6 +1,6 @@
 import { Command } from 'commander';
 import pc from 'picocolors';
-import { runAudit, shouldFailAudit } from '../../engine/runner.js';
+import { determineExitCode, EXIT_CODES, runAudit } from '../../engine/runner.js';
 import { handleReportOutput, type ReportFormat } from '../../reporter/index.js';
 import { loadConfig } from '../../config/loader.js';
 import type { Severity } from '../../rules/types.js';
@@ -20,7 +20,8 @@ export function createAuditCommand(): Command {
     )
     .option(
       '--fail-on <severity>',
-      'Minimum severity level to trigger exit code 1 (critical, high, medium, low, info)'
+      'Minimum severity level to trigger exit code 1 (critical, high, medium, low, info). ' +
+        'Exit codes: 0 = passed, 1 = findings at/above threshold, 2 = scanner error'
     )
     .option(
       '-f, --format <format>',
@@ -53,7 +54,7 @@ export function createAuditCommand(): Command {
           console.error(
             pc.red(`Error: Invalid --fail-on severity '${rawFailOn}'. Must be one of: ${validSeverities.join(', ')}`)
           );
-          process.exit(1);
+          process.exit(EXIT_CODES.SCANNER_ERROR);
         }
 
         const validFormats: ReportFormat[] = ['console', 'json', 'markdown', 'html', 'sarif'];
@@ -62,7 +63,7 @@ export function createAuditCommand(): Command {
           console.error(
             pc.red(`Error: Invalid --format '${options.format}'. Must be one of: ${validFormats.join(', ')}`)
           );
-          process.exit(1);
+          process.exit(EXIT_CODES.SCANNER_ERROR);
         }
 
         // Parse custom headers
@@ -115,21 +116,21 @@ export function createAuditCommand(): Command {
           );
         }
 
-        const failed = shouldFailAudit(report.summary, failThreshold);
+        const exitCode = determineExitCode(report, failThreshold);
 
         handleReportOutput(report, {
           format,
           outputPath: options.output,
-          failed,
+          failed: exitCode === EXIT_CODES.FINDINGS,
           failThreshold,
         });
 
-        if (failed) {
-          process.exit(1);
+        if (exitCode !== EXIT_CODES.PASSED) {
+          process.exit(exitCode);
         }
       } catch (err: any) {
         console.error(pc.red(`\n❌ Fatal Error: ${err.message || err}\n`));
-        process.exit(1);
+        process.exit(EXIT_CODES.SCANNER_ERROR);
       }
     });
 }

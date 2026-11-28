@@ -49,6 +49,10 @@ export interface NormalizedParameter {
   type?: string;
   schema?: any;
   description?: string;
+  /** Parameter-level `example` (OpenAPI 3.x, or `x-example` in Swagger 2.0). */
+  example?: unknown;
+  /** Parameter-level `examples` map of Example Objects (OpenAPI 3.x). */
+  examples?: Record<string, unknown>;
 }
 
 export interface NormalizedOperation {
@@ -97,12 +101,38 @@ export interface DynamicRequestConfig {
   withoutCredentials?: boolean;
 }
 
+/** Request statistics collected by the HTTP client for every probe it sends. */
+export interface RequestStats {
+  /** Requests actually sent over the network (safe-mode blocked requests are not counted). */
+  sent: number;
+  /** Requests that received an HTTP response (any status code). */
+  responded: number;
+  /** Requests that failed without an HTTP response (connection refused, DNS, timeout...). */
+  networkErrors: number;
+  /** Subset of `networkErrors` caused by timeouts. */
+  timeouts: number;
+  /** Histogram of response status codes, keyed by code (e.g. `{ "200": 3, "404": 1 }`). */
+  statusCodes: Record<string, number>;
+}
+
 export interface DynamicHttpClient {
   axios: AxiosInstance;
   baseUrl: string;
   /** Whether state-changing methods (POST/PUT/PATCH/DELETE) may be sent. */
   allowDestructive: boolean;
   request<T = any>(config: DynamicRequestConfig): Promise<AxiosResponse<T>>;
+  /** Returns a snapshot of the request statistics collected so far. */
+  getStats(): RequestStats;
+}
+
+/** An operation a dynamic rule could not reach a verdict on. */
+export interface InconclusiveOperation {
+  ruleId: string;
+  method: string;
+  path: string;
+  /** Human-readable reason, e.g. "HTTP 404" or "network error: ECONNREFUSED". */
+  reason: string;
+  statusCode?: number;
 }
 
 export interface DynamicContext {
@@ -111,6 +141,10 @@ export interface DynamicContext {
   client: DynamicHttpClient;
   customHeaders?: Record<string, string>;
   timeout?: number;
+  /** User-supplied path parameter values (config `pathParams`), keyed by parameter name. */
+  pathParams?: Record<string, string>;
+  /** Records an operation whose probe result was inconclusive (not a pass). */
+  reportInconclusive?: (entry: InconclusiveOperation) => void;
 }
 
 export interface StaticRule {

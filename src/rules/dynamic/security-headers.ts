@@ -1,4 +1,5 @@
-import { buildEndpointUrl } from '../../engine/http-client.js';
+import { buildEndpointUrl, isNetworkError } from '../../engine/http-client.js';
+import { resolvePathParams } from '../../engine/sample-values.js';
 import type { DynamicContext, DynamicRule, Finding } from '../types.js';
 
 export const securityHeadersRule: DynamicRule = {
@@ -12,7 +13,9 @@ export const securityHeadersRule: DynamicRule = {
 
     // Pick first available GET operation or fallback to root '/'
     const firstGetOp = spec.operations.find((op) => op.method === 'get');
-    const testPath = firstGetOp ? buildEndpointUrl(firstGetOp.path) : '/';
+    const testPath = firstGetOp
+      ? buildEndpointUrl(firstGetOp.path, resolvePathParams(firstGetOp, context.pathParams))
+      : '/';
 
     try {
       const response = await client.request({
@@ -111,8 +114,9 @@ export const securityHeadersRule: DynamicRule = {
           details: { Server: serverHeader },
         });
       }
-    } catch {
-      // Continue gracefully if server unreachable
+    } catch (err) {
+      // Unreachable server is tracked in the client request stats; anything else is a rule error
+      if (!isNetworkError(err)) throw err;
     }
 
     return findings;

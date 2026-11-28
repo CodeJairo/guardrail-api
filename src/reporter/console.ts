@@ -1,6 +1,7 @@
 import pc from 'picocolors';
 import Table from 'cli-table3';
-import type { AuditReport } from '../engine/runner.js';
+import { getScannerProblems, type AuditReport } from '../engine/runner.js';
+import { buildCoverageWarnings, formatRequestSummary } from './coverage.js';
 import type { Finding, Severity } from '../rules/types.js';
 
 export function formatSeverityBadge(severity: Severity): string {
@@ -87,7 +88,24 @@ export function printConsoleReport(report: AuditReport, failed: boolean, failThr
       }
     }
   }
+  if (report.coverage) {
+    console.log(`${pc.bold('Requests:')}       ${formatRequestSummary(report.coverage)}`);
+    for (const warning of buildCoverageWarnings(report.coverage)) {
+      console.log(pc.yellow(`⚠️  ${warning}`));
+    }
+    for (const entry of report.coverage.inconclusive) {
+      console.log(pc.dim(`     ${entry.ruleId} ${entry.method} ${entry.path}: ${entry.reason}`));
+    }
+  }
+  if (report.errors?.length > 0) {
+    console.log(pc.red(pc.bold(`\n${report.errors.length} rule(s) failed to execute:`)));
+    for (const e of report.errors) {
+      console.log(pc.red(`   [${e.ruleId}] ${e.ruleName}: ${e.message}`));
+    }
+  }
   console.log('');
+
+  const scannerProblems = getScannerProblems(report);
 
   // Summary Metrics Table
   const table = new Table({
@@ -116,7 +134,9 @@ export function printConsoleReport(report: AuditReport, failed: boolean, failThr
   printSuppressionSummary(report);
 
   // Print Findings
-  if (report.findings.length === 0) {
+  if (report.findings.length === 0 && scannerProblems.length > 0) {
+    console.log(pc.yellow(pc.bold('No security issues detected, but the audit is incomplete (see warnings above).')));
+  } else if (report.findings.length === 0) {
     console.log(pc.green(pc.bold('✨ No security issues detected. Your API specification and endpoints look secure!')));
   } else {
     console.log(pc.bold(pc.underline('Security Findings:\n')));
@@ -158,7 +178,12 @@ export function printConsoleReport(report: AuditReport, failed: boolean, failThr
 
   // Final CI/CD Status
   console.log(pc.bold(pc.cyan('━'.repeat(70))));
-  if (failed) {
+  if (scannerProblems.length > 0) {
+    console.log(pc.yellow(pc.bold('⚠️  AUDIT INCOMPLETE (exit code 2): the scanner could not run completely.')));
+    for (const problem of scannerProblems) {
+      console.log(pc.yellow(`   - ${problem}`));
+    }
+  } else if (failed) {
     console.log(
       pc.red(pc.bold(`❌ AUDIT FAILED: Security findings equal or exceed threshold '${failThreshold}'.`))
     );

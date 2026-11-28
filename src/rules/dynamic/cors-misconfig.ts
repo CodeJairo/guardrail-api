@@ -1,4 +1,5 @@
-import { buildEndpointUrl, isSafeMethod } from '../../engine/http-client.js';
+import { buildEndpointUrl, isNetworkError, isSafeMethod } from '../../engine/http-client.js';
+import { resolvePathParams } from '../../engine/sample-values.js';
 import type { DynamicContext, DynamicRule, Finding } from '../types.js';
 
 const MALICIOUS_ORIGIN = 'https://malicious-domain.com';
@@ -16,7 +17,7 @@ export const corsMisconfigRule: DynamicRule = {
     const op = spec.operations.find(
       (o) => ['get', 'post'].includes(o.method) && (client.allowDestructive || isSafeMethod(o.method))
     );
-    const testPath = op ? buildEndpointUrl(op.path) : '/';
+    const testPath = op ? buildEndpointUrl(op.path, resolvePathParams(op, context.pathParams)) : '/';
 
     try {
       // 1. Send normal GET/POST with malicious Origin header
@@ -116,8 +117,9 @@ export const corsMisconfigRule: DynamicRule = {
           remediation: 'Validate origin during CORS preflight and reject untrusted domains.',
         });
       }
-    } catch {
-      // Continue gracefully
+    } catch (err) {
+      // Unreachable server is tracked in the client request stats; anything else is a rule error
+      if (!isNetworkError(err)) throw err;
     }
 
     return findings;

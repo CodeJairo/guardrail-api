@@ -1,6 +1,12 @@
 import { createRequire } from 'node:module';
-import { Command } from 'commander';
+import { Command, type CommanderError } from 'commander';
 import { createAuditCommand } from './commands/audit.js';
+import { EXIT_CODES } from '../engine/runner.js';
+
+/** Usage errors (unknown option, missing --spec...) exit with 2; --help/--version keep 0. */
+function exitOnCommanderError(err: CommanderError): never {
+  process.exit(err.exitCode === 0 ? EXIT_CODES.PASSED : EXIT_CODES.SCANNER_ERROR);
+}
 
 function readPackageVersion(): string {
   // Works from both src/cli (tsx) and dist/cli (compiled): package.json is two levels up.
@@ -14,9 +20,10 @@ export function createCli(): Command {
   program
     .name('guardrail-api')
     .description('Automated API Security Testing CLI: Static OpenAPI Analysis & Dynamic Security Probes')
-    .version(readPackageVersion());
+    .version(readPackageVersion())
+    .exitOverride(exitOnCommanderError);
 
-  program.addCommand(createAuditCommand());
+  program.addCommand(createAuditCommand().exitOverride(exitOnCommanderError));
 
   return program;
 }

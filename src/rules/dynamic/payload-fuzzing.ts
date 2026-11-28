@@ -1,4 +1,5 @@
-import { buildEndpointUrl, isSafeMethod } from '../../engine/http-client.js';
+import { buildEndpointUrl, isNetworkError, isSafeMethod } from '../../engine/http-client.js';
+import { resolvePathParams } from '../../engine/sample-values.js';
 import type { DynamicContext, DynamicRule, Finding } from '../types.js';
 
 export const payloadFuzzingRule: DynamicRule = {
@@ -17,6 +18,9 @@ export const payloadFuzzingRule: DynamicRule = {
     for (const op of operations) {
       const method = op.method;
       const path = op.path;
+      // Realistic values for every path parameter; the fuzzed one is overridden per probe
+      const samplePathParams = resolvePathParams(op, context.pathParams);
+      const sampleUrl = buildEndpointUrl(path, samplePathParams);
 
       // 1. Fuzz Path Parameters (e.g. expecting integer, send string or injection)
       const pathParams = op.parameters.filter((p) => p.in === 'path');
@@ -28,7 +32,7 @@ export const payloadFuzzingRule: DynamicRule = {
             ? 'fuzz_not_a_number_string'
             : "fuzz'\"<script>test";
 
-          const fuzzedUrl = buildEndpointUrl(path, { [p.name]: fuzzValue });
+          const fuzzedUrl = buildEndpointUrl(path, { ...samplePathParams, [p.name]: fuzzValue });
 
           try {
             const res = await client.request({
@@ -51,8 +55,9 @@ export const payloadFuzzingRule: DynamicRule = {
                 details: { parameter: p.name, value: fuzzValue, statusCode: res.status },
               });
             }
-          } catch {
-            // Ignore network dropouts
+          } catch (err) {
+            // Network dropouts are tracked in the client request stats
+            if (!isNetworkError(err)) throw err;
           }
         }
       }
@@ -62,12 +67,11 @@ export const payloadFuzzingRule: DynamicRule = {
       if (queryParams.length > 0) {
         for (const q of queryParams) {
           const fuzzQuery = { [q.name]: "' OR '1'='1" };
-          const targetUrl = buildEndpointUrl(path);
 
           try {
             const res = await client.request({
               method,
-              url: targetUrl,
+              url: sampleUrl,
               params: fuzzQuery,
             });
 
@@ -84,15 +88,15 @@ export const payloadFuzzingRule: DynamicRule = {
                 details: { queryParam: q.name, statusCode: res.status },
               });
             }
-          } catch {
-            // Ignore
+          } catch (err) {
+            // Network dropouts are tracked in the client request stats
+            if (!isNetworkError(err)) throw err;
           }
         }
       }
 
       // 3. Fuzz Request Body for POST / PUT / PATCH
       if (['post', 'put', 'patch'].includes(method) && op.requestBody) {
-        const targetUrl = buildEndpointUrl(path);
 
         // Send a type-mismatched and malformed payload
         const fuzzedPayload = {
@@ -104,7 +108,7 @@ export const payloadFuzzingRule: DynamicRule = {
         try {
           const res = await client.request({
             method,
-            url: targetUrl,
+            url: sampleUrl,
             headers: { 'Content-Type': 'application/json' },
             data: fuzzedPayload,
           });
@@ -122,8 +126,9 @@ export const payloadFuzzingRule: DynamicRule = {
               details: { statusCode: res.status },
             });
           }
-        } catch {
-          // Ignore
+        } catch (err) {
+          // Network dropouts are tracked in the client request stats
+          if (!isNetworkError(err)) throw err;
         }
       }
     }
