@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Severity } from '../rules/types.js';
+import type { RuleSeverityOverride } from '../engine/severity-overrides.js';
 
 export interface GuardrailConfig {
   failOn?: Severity;
@@ -15,6 +16,11 @@ export interface GuardrailConfig {
     endpoints?: string[];
     rules?: string[];
   };
+  /**
+   * Per-rule severity overrides, e.g. { "ST-002": "off", "DY-002": "LOW" }.
+   * Values are case-insensitive; 'off' drops all findings of that rule.
+   */
+  rules?: Record<string, RuleSeverityOverride>;
 }
 
 export const DEFAULT_CONFIG_FILENAMES = ['.guardrailrc.json', '.guardrailrc'];

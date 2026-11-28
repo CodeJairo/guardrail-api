@@ -4,6 +4,7 @@ import { collectCredentialHeaderNames, createHttpClient, isSafeMethod } from './
 import { getDynamicRules, getStaticRules } from '../rules/registry.js';
 import type { Finding, Severity } from '../rules/types.js';
 import type { GuardrailConfig } from '../config/loader.js';
+import { applyRuleSeverityOverrides } from './severity-overrides.js';
 
 export interface AuditOptions {
   specPathOrUrl: string;
@@ -142,7 +143,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditReport> {
   const ignoredRules = new Set(options.config?.ignore?.rules || []);
   const ignoredEndpoints = options.config?.ignore?.endpoints || [];
 
-  const activeFindings = findings.filter((f) => {
+  const activeFindings = applyRuleSeverityOverrides(findings, options.config?.rules).filter((f) => {
     if (ignoredRules.has(f.ruleId)) {
       return false;
     }
