@@ -13,7 +13,7 @@ describe('Dynamic Security Rules', () => {
   let spec: any;
 
   beforeAll(async () => {
-    mockServer = await startMockServer(4050);
+    mockServer = await startMockServer();
     const fixturePath = path.resolve(__dirname, '../fixtures/petstore-vulnerable.json');
     spec = await parseAndNormalizeSpec(fixturePath);
   });

@@ -1,4 +1,5 @@
 import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 
 export interface MockServerInstance {
   server: http.Server;
@@ -7,10 +8,11 @@ export interface MockServerInstance {
   close: () => Promise<void>;
 }
 
-export function startMockServer(port = 4000): Promise<MockServerInstance> {
+/** Starts the vulnerable mock API. Defaults to an ephemeral port (0) to avoid collisions. */
+export function startMockServer(requestedPort = 0): Promise<MockServerInstance> {
   return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) => {
-      const url = new URL(req.url || '/', `http://localhost:${port}`);
+      const url = new URL(req.url || '/', 'http://localhost');
       const origin = req.headers['origin'];
 
       // Simulate CORS misconfiguration (blind reflection + credentials)
@@ -62,7 +64,8 @@ export function startMockServer(port = 4000): Promise<MockServerInstance> {
 
     server.on('error', reject);
 
-    server.listen(port, () => {
+    server.listen(requestedPort, () => {
+      const { port } = server.address() as AddressInfo;
       resolve({
         server,
         port,

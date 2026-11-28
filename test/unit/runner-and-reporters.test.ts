@@ -11,7 +11,7 @@ describe('Audit Runner & Multi-format Reporters', () => {
   const fixturePath = path.resolve(__dirname, '../fixtures/petstore-vulnerable.json');
 
   beforeAll(async () => {
-    mockServer = await startMockServer(4060);
+    mockServer = await startMockServer();
   });
 
   afterAll(async () => {
