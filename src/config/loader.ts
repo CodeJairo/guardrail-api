@@ -20,6 +20,11 @@ export interface GuardrailConfig {
    * (e.g. `{ "userId": "42" }`). Take precedence over spec examples and defaults.
    */
   pathParams?: Record<string, string>;
+  /**
+   * Credential headers of a second identity (identity B), e.g.
+   * `{ "Authorization": "Bearer <token of another user>" }`. Enables the BOLA probe (DY-005).
+   */
+  secondaryHeaders?: Record<string, string>;
   ignore?: {
     /** Exact paths or globs (`/admin/**`, `/v1/*\/health`), optionally method-prefixed (`DELETE /users/*`). */
     endpoints?: string[];

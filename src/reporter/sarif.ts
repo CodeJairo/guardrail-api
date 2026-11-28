@@ -40,6 +40,10 @@ const RULE_METADATA: Record<string, { cwe?: string | string[]; precision: 'very-
   'DY-002': { cwe: '693', precision: 'high' },
   'DY-003': { cwe: '942', precision: 'high' },
   'DY-004': { cwe: '20', precision: 'medium' },
+  'DY-005': { cwe: '639', precision: 'medium' },
+  'DY-006': { cwe: '213', precision: 'medium' },
+  'DY-007': { cwe: '209', precision: 'high' },
+  'DY-008': { cwe: '749', precision: 'medium' },
 };
 
 export interface SarifOptions {

@@ -19,6 +19,7 @@ export const KNOWN_CONFIG_KEYS = [
   'credentialHeaders',
   'baseline',
   'pathParams',
+  'secondaryHeaders',
   'ignore',
   'rules',
 ] as const;
@@ -152,6 +153,9 @@ export function validateConfig(raw: unknown, source = 'config'): GuardrailConfig
 
   const customHeaders = checkStringMap(raw.customHeaders, 'customHeaders', problems);
   if (customHeaders) config.customHeaders = customHeaders;
+
+  const secondaryHeaders = checkStringMap(raw.secondaryHeaders, 'secondaryHeaders', problems);
+  if (secondaryHeaders) config.secondaryHeaders = secondaryHeaders;
 
   const pathParams = checkStringMap(raw.pathParams, 'pathParams', problems, true);
   if (pathParams) config.pathParams = pathParams;

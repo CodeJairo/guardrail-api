@@ -88,6 +88,7 @@ Lo que conviene saber antes de apuntarla a un entorno:
 
 - **El modo seguro está activo por defecto.** Solo se envían `GET`, `HEAD` y `OPTIONS`. Las operaciones que modifican estado se omiten y se listan en el reporte (`dynamicScope.skippedOperations`). Usa `--allow-destructive` para incluir `POST`/`PUT`/`PATCH`/`DELETE`, **solo contra un entorno desechable**: las pruebas pueden crear, modificar o borrar datos.
 - **Credenciales.** Las cabeceras pasadas con `-H` se usan en las peticiones normales, pero las de credenciales (`Authorization`, `Cookie`, `Proxy-Authorization`, `X-API-Key`, cualquier cabecera `apiKey` declarada en `securitySchemes` y las listadas en `credentialHeaders`) se eliminan de las pruebas sin autenticación de DY-001. Así, un endpoint bien protegido nunca se reporta como vulnerable.
+- **Dos identidades para BOLA.** Pasa las credenciales de un segundo usuario con `--auth-b "Authorization: Bearer <token del usuario B>"` (o `secondaryHeaders` en la configuración) y DY-005 comprueba si el usuario B puede leer objetos del usuario A (la identidad de `-H`). Sin ella, DY-005 se omite y aparece en `coverage.skippedRules`. Los IDs de `pathParams`/`example` deben pertenecer al usuario A.
 - **IDs reales.** Los parámetros de ruta se rellenan primero con `pathParams` de la configuración, luego con `example`/`default`/`enum` de la especificación y por último con un valor según el tipo. Si un endpoint protegido responde `404` porque el ID no existe, se reporta como *inconcluso*, nunca como aprobado. Configura `pathParams` con IDs que existan en ese entorno para tener cobertura completa.
 - **La cobertura queda registrada.** El reporte muestra las peticiones enviadas, las fallidas y los códigos de estado. Si el target no responde, la auditoría termina con código `2`, no con un falso "aprobado".
 
@@ -237,6 +238,10 @@ El código `2` tiene prioridad sobre el `1`: un escaneo incompleto nunca se repo
 | [DY-002](#dy-002) | Dinámica | Medium | Cabeceras de seguridad ausentes, exposición de versiones | 693 |
 | [DY-003](#dy-003) | Dinámica | High | Orígenes CORS permisivos o reflejados | 942 |
 | [DY-004](#dy-004) | Dinámica | High | Errores `500` ante entradas malformadas | 20 |
+| [DY-005](#dy-005) | Dinámica | Critical | Objetos de un usuario legibles por otro (BOLA/IDOR) | 639 |
+| [DY-006](#dy-006) | Dinámica | Low | Propiedades de respuesta ausentes del esquema documentado | 213 |
+| [DY-007](#dy-007) | Dinámica | Medium | Trazas de pila, errores SQL y páginas de depuración en respuestas de error | 209 |
+| [DY-008](#dy-008) | Dinámica | Medium | Métodos HTTP no documentados que responden `2xx`, `TRACE` | 749 |
 
 La severidad puede variar según el hallazgo; la tabla muestra la severidad por defecto de cada regla.
 
@@ -281,6 +286,10 @@ Los hallazgos de ST-004, ST-005 y ST-007 incluyen un JSON Pointer en `details.sp
 - <a id="dy-002"></a>**DY-002 · Security Headers Validation.** Revisa `X-Content-Type-Options: nosniff`, `Strict-Transport-Security` (solo en targets HTTPS: los navegadores la ignoran sobre HTTP), `X-Frame-Options` o `frame-ancestors` en la CSP, `Content-Security-Policy`, y la exposición de versiones en `X-Powered-By` y `Server`.
 - <a id="dy-003"></a>**DY-003 · CORS Misconfiguration Check.** Envía `Origin: https://malicious-domain.com` y detecta orígenes reflejados (Critical si van con `Access-Control-Allow-Credentials: true`), comodines con credenciales y comodines en endpoints autenticados.
 - <a id="dy-004"></a>**DY-004 · Input Validation Fuzzing & Error Handling.** Envía tipos inválidos y caracteres especiales en la ruta, la query y el body. Reporta las operaciones que responden `500` en lugar de un `400`/`422` controlado.
+- <a id="dy-005"></a>**DY-005 · Broken Object Level Authorization (BOLA/IDOR).** OWASP API1:2023. Necesita una segunda identidad (`--auth-b` / `secondaryHeaders`); sin ella se omite. Para cada `GET` protegido direccionado por un parámetro de ruta con un ID *conocido* (de `pathParams` o de un `example` de la especificación, nunca un valor adivinado), pide el objeto como identidad A (`-H`) y luego como identidad B: las cabeceras de B reemplazan las cabeceras de credenciales de A y el resto se mantiene. Si ambas reciben `2xx` y B obtiene el mismo objeto, es un hallazgo Critical. "El mismo objeto" significa los mismos campos de identidad (`id`, `_id`, `uuid`, `*Id`, `*_id`) cuando el cuerpo de A los tiene; si no, el mismo cuerpo normalizado (claves ordenadas, sin marcas de tiempo ni IDs de petición). Si B recibe `401`/`403`/`404`, o un objeto distinto (el suyo), se aprueba. Que A no reciba `2xx`, un cuerpo vacío, la falta de un ID conocido u otro estado para B se registran como inconclusos. Las operaciones públicas (`security: []`) no se prueban. El `curl` de reproducción enmascara las credenciales de B (`Bearer <redacted>`). Si un objeto debe compartirse entre usuarios, suprime el hallazgo.
+- <a id="dy-006"></a>**DY-006 · Undocumented Response Properties (Excessive Data Exposure).** OWASP API3:2023. Envía cada `GET` y compara un cuerpo JSON `2xx` con el esquema de respuesta documentado para ese estado (código exacto y luego `2XX`; `application/json` o cualquier tipo `+json`). Recorre objetos anidados y arrays y trata `allOf`/`oneOf`/`anyOf` como una unión, de modo que una propiedad declarada en cualquier rama cuenta como documentada; los valores `null` se aceptan. Solo se revisan los objetos cuyo esquema declara `properties`: las claves extra quedan documentadas con `additionalProperties: true`, un esquema en `additionalProperties` o un `patternProperties` que coincida; los esquemas sin `properties` (objetos libres) no se revisan. Un hallazgo por operación lista las rutas JSON (`$.address.internalCode`, `$[*].extra`), nunca sus valores. Low por defecto; High cuando un nombre no documentado parece sensible (`password`, `hash`, `salt`, `token`, `secret`, `apiKey`, `ssn`, `cvv`, `otp`, `internal`…; se excluyen los tokens de paginación).
+- <a id="dy-007"></a>**DY-007 · Verbose Error Disclosure.** OWASP API8:2023. Provoca errores con entradas malformadas: parámetros de ruta y de query con `guardrail'"<>;--` en las operaciones `GET`, una petición a una ruta inexistente y, solo con `--allow-destructive`, un cuerpo JSON truncado en `POST`/`PUT`/`PATCH`. En las respuestas de error (`4xx`/`5xx`) busca errores SQL (MySQL, PostgreSQL, Oracle, SQL Server, SQLite, ORMs) y páginas de depuración de frameworks (Django, Werkzeug, Laravel, Symfony, ASP.NET, Rails, Express, cabeceras de depuración), ambos High; trazas de pila (Java, .NET, Python, Node.js, Go, PHP, Ruby o una propiedad `stack` en un error JSON), Medium; y rutas internas de archivos, Low. Un hallazgo por operación con extractos cortos y truncados.
+- <a id="dy-008"></a>**DY-008 · Undocumented HTTP Methods.** OWASP API9:2023 / API5:2023. Para cada ruta documentada envía los métodos que la ruta no declara. En modo seguro solo se envía `GET` (en rutas que no documentan `GET`/`HEAD`); `POST`/`PUT`/`PATCH`/`DELETE` y un único `TRACE` (Cross-Site Tracing) solo se envían con `--allow-destructive`. Un `2xx` es un hallazgo (Medium; High para métodos que modifican estado); `404`/`405`/`501` y `401`/`403` están bien. Una petición de control a una ruta que no puede existir evita falsos positivos en servidores que responden a todo: si responde `2xx` para un método, ese método no se revisa. `OPTIONS` y `HEAD` nunca se reportan.
 
 ---
 
@@ -320,6 +329,7 @@ La línea `$schema` activa el autocompletado y la validación en editores como V
 | `credentialHeaders` | string[] | Nombres de cabeceras adicionales que llevan credenciales; se eliminan de las pruebas sin autenticación. |
 | `allowDestructive` | booleano | Equivale a `--allow-destructive`. |
 | `pathParams` | objeto | Valores reales para los parámetros de ruta, por nombre (`{ "userId": "42" }`). |
+| `secondaryHeaders` | objeto | Cabeceras de credenciales de una segunda identidad para DY-005 (`{ "Authorization": "Bearer <token del usuario B>" }`). Equivale a `--auth-b`. |
 | `baseline` | ruta | Archivo del baseline. Equivale a `--baseline`. |
 | `ignore.endpoints` | string[] | Endpoints cuyos hallazgos se ignoran. Ver abajo. |
 | `ignore.rules` | string[] | IDs de reglas ignoradas en todo el proyecto. |
@@ -398,7 +408,7 @@ Guardrail API es una primera línea de defensa rápida, no un reemplazo de un es
 - Las reglas estáticas solo pueden juzgar lo que declara la especificación. Un contrato incompleto o desactualizado da resultados incompletos.
 - Las pruebas dinámicas son ligeras a propósito: pocas peticiones por operación, sin rastreo (crawling) y sin flujos de login (pasa un token con `-H`).
 - En modo seguro no se prueban las operaciones que modifican estado.
-- Todavía no se prueban la autorización entre usuarios (BOLA/IDOR), los límites de tasa (rate limiting) ni los fallos de lógica de negocio.
+- La autorización entre usuarios (BOLA/IDOR) solo se prueba en objetos legibles con IDs conocidos y dos identidades (`--auth-b`). Todavía no se prueban los límites de tasa (rate limiting) ni los fallos de lógica de negocio.
 
 ---
 
@@ -418,6 +428,7 @@ guardrail-api audit [opciones]
   -o, --output <ruta>        Guardar el reporte en un archivo
       --timeout <ms>         Tiempo límite por petición (por defecto: config o 5000)
   -H, --header <k:v...>      Cabeceras HTTP adicionales para las peticiones dinámicas
+      --auth-b <k:v...>      Cabeceras de credenciales de un segundo usuario, para probar BOLA (DY-005)
       --baseline <archivo>   Solo cuentan los hallazgos que no están en este baseline
       --update-baseline      Escribir los hallazgos actuales en el baseline
   -h, --help                 Mostrar la ayuda

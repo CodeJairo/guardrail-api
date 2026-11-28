@@ -67,6 +67,13 @@
         ]
       }
     },
+    "secondaryHeaders": {
+      "description": "Credential headers of a second identity (identity B) for the BOLA probe DY-005, e.g. {\"Authorization\": \"Bearer <token of another user>\"}. Same as --auth-b.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
     "ignore": {
       "type": "object",
       "additionalProperties": false,
@@ -92,7 +99,11 @@
               "DY-001",
               "DY-002",
               "DY-003",
-              "DY-004"
+              "DY-004",
+              "DY-005",
+              "DY-006",
+              "DY-007",
+              "DY-008"
             ]
           }
         }
@@ -113,7 +124,11 @@
           "DY-001",
           "DY-002",
           "DY-003",
-          "DY-004"
+          "DY-004",
+          "DY-005",
+          "DY-006",
+          "DY-007",
+          "DY-008"
         ]
       },
       "additionalProperties": {

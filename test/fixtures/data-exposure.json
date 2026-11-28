@@ -1,0 +1,124 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "Data Exposure API", "version": "1.0.0" },
+  "paths": {
+    "/users/{id}": {
+      "get": {
+        "parameters": [{ "name": "id", "in": "path", "required": true, "example": 7, "schema": { "type": "integer" } }],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "type": "object", "properties": { "id": { "type": "integer" }, "name": { "type": "string" } } },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "email": { "type": "string" },
+                        "address": { "type": "object", "nullable": true, "properties": { "city": { "type": "string" } } }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "parameters": [{ "name": "id", "in": "path", "required": true, "example": 7, "schema": { "type": "integer" } }],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "id": { "type": "integer" } } } } }
+          }
+        }
+      }
+    },
+    "/items": {
+      "get": {
+        "responses": {
+          "2XX": {
+            "description": "ok",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": { "type": "integer" },
+                      "label": { "type": "string" },
+                      "meta": { "type": "object", "nullable": true, "properties": { "x": { "type": "integer" } } },
+                      "nextPageToken": { "type": "string" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/open": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "additionalProperties": true, "properties": { "a": { "type": "string" } } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/freeform": {
+      "get": {
+        "responses": {
+          "200": { "description": "ok", "content": { "application/json": { "schema": { "type": "object" } } } }
+        }
+      }
+    },
+    "/maps": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": { "type": "object", "properties": { "v": { "type": "integer" } } }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/text": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "a": { "type": "string" } } } } }
+          }
+        }
+      }
+    },
+    "/undocumented-status": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "a": { "type": "string" } } } } }
+          }
+        }
+      }
+    }
+  }
+}

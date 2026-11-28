@@ -35,6 +35,10 @@ export function generateMarkdownReport(report: AuditReport): string {
       lines.push(`> ⚠️ ${warning}`);
       lines.push('');
     }
+    for (const s of report.coverage.skippedRules ?? []) {
+      lines.push(`> ℹ️ ${s.ruleId} skipped: ${s.reason}${s.hint ? ` — ${s.hint}` : ''}.`);
+      lines.push('');
+    }
     if (report.coverage.inconclusive.length > 0) {
       lines.push('| Rule | Operation | Reason |');
       lines.push('|:---|:---|:---|');

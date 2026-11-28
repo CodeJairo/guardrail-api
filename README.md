@@ -88,6 +88,7 @@ What you should know before pointing it at an environment:
 
 - **Safe mode is the default.** Only `GET`, `HEAD` and `OPTIONS` are sent. Operations that change state are skipped and listed in the report (`dynamicScope.skippedOperations`). Use `--allow-destructive` to include `POST`/`PUT`/`PATCH`/`DELETE`, **only against a disposable environment**: probes may create, modify or delete data.
 - **Credentials.** Headers passed with `-H` are used on normal requests, but credential headers (`Authorization`, `Cookie`, `Proxy-Authorization`, `X-API-Key`, any `apiKey` header declared in `securitySchemes`, and those listed in `credentialHeaders`) are stripped from the unauthenticated probes of DY-001. A correctly protected endpoint is therefore never reported as a bypass.
+- **Two identities for BOLA.** Pass a second user's credentials with `--auth-b "Authorization: Bearer <token of user B>"` (or `secondaryHeaders` in the config) and DY-005 checks whether user B can read objects of user A (the `-H` identity). Without it, DY-005 is skipped and listed in `coverage.skippedRules`. The `pathParams`/`example` IDs must belong to user A.
 - **Real IDs.** Path parameters are filled from `pathParams` in the config, then from the spec's `example`/`default`/`enum`, then from a value based on the type. If a secured endpoint answers `404` because the ID does not exist, it is reported as *inconclusive*, never as passed. Set `pathParams` to IDs that exist in that environment for full coverage.
 - **Coverage is reported.** The report lists requests sent, failures and status codes. If the target is unreachable, the audit exits with code `2`, not a false pass.
 
@@ -237,6 +238,10 @@ npx guardrail-api audit --spec ./openapi.yaml --static-only --baseline .guardrai
 | [DY-002](#dy-002) | Dynamic | Medium | Missing security headers, version disclosure | 693 |
 | [DY-003](#dy-003) | Dynamic | High | Permissive or reflected CORS origins | 942 |
 | [DY-004](#dy-004) | Dynamic | High | `500` errors on malformed input | 20 |
+| [DY-005](#dy-005) | Dynamic | Critical | Objects of one user readable by another (BOLA/IDOR) | 639 |
+| [DY-006](#dy-006) | Dynamic | Low | Response properties missing from the documented schema | 213 |
+| [DY-007](#dy-007) | Dynamic | Medium | Stack traces, SQL errors and debug pages in error responses | 209 |
+| [DY-008](#dy-008) | Dynamic | Medium | Undocumented HTTP methods that answer `2xx`, `TRACE` | 749 |
 
 Severity varies per finding; the table shows each rule's default.
 
@@ -281,6 +286,10 @@ Findings of ST-004, ST-005 and ST-007 carry a JSON Pointer in `details.specPoint
 - <a id="dy-002"></a>**DY-002 · Security Headers Validation.** Checks `X-Content-Type-Options: nosniff`, `Strict-Transport-Security` (HTTPS targets only: browsers ignore it over HTTP), `X-Frame-Options` or CSP `frame-ancestors`, `Content-Security-Policy`, and version disclosure in `X-Powered-By` and `Server`.
 - <a id="dy-003"></a>**DY-003 · CORS Misconfiguration Check.** Sends `Origin: https://malicious-domain.com` and detects reflected origins (Critical when combined with `Access-Control-Allow-Credentials: true`), wildcards with credentials and wildcards on authenticated endpoints.
 - <a id="dy-004"></a>**DY-004 · Input Validation Fuzzing & Error Handling.** Sends invalid types and special characters in path, query and body. Reports operations that answer `500` instead of a controlled `400`/`422`.
+- <a id="dy-005"></a>**DY-005 · Broken Object Level Authorization (BOLA/IDOR).** OWASP API1:2023. Needs a second identity (`--auth-b` / `secondaryHeaders`); skipped otherwise. For every secured `GET` addressed by a path parameter with a *known* ID (from `pathParams` or a spec `example`, never a guessed fallback), it requests the object as identity A (`-H`) and then as identity B: B's headers replace A's credential headers, other headers are kept. If both get `2xx` and B receives the same object, it is a Critical finding. "Same object" means the same identity fields (`id`, `_id`, `uuid`, `*Id`, `*_id`) when A's body has them, otherwise the same normalized body (sorted keys, timestamps and request IDs ignored). B answered `401`/`403`/`404`, or a different object (its own), passes. A not getting `2xx`, an empty body, no known ID or another status for B is recorded as inconclusive. Public operations (`security: []`) are not probed. The reproduction `curl` masks B's credentials (`Bearer <redacted>`). If an object is meant to be shared between users, suppress the finding.
+- <a id="dy-006"></a>**DY-006 · Undocumented Response Properties (Excessive Data Exposure).** OWASP API3:2023. Sends each `GET` and compares a `2xx` JSON body with the documented response schema for that status (exact code, then `2XX`; `application/json` or any `+json` media type). It recurses into nested objects and arrays and treats `allOf`/`oneOf`/`anyOf` as a union, so a property declared in any branch counts as documented; `null` values are accepted. Only objects whose schema declares `properties` are checked: extra keys are documented by `additionalProperties: true`, an `additionalProperties` schema or a matching `patternProperties`; schemas without `properties` (free-form objects) are not checked. One finding per operation lists the JSON paths (`$.address.internalCode`, `$[*].extra`), never their values. Low by default; High when an undocumented name looks sensitive (`password`, `hash`, `salt`, `token`, `secret`, `apiKey`, `ssn`, `cvv`, `otp`, `internal`…; pagination tokens excluded).
+- <a id="dy-007"></a>**DY-007 · Verbose Error Disclosure.** OWASP API8:2023. Provokes errors with malformed input: path and query parameters set to `guardrail'"<>;--` on `GET` operations, a request to an unknown route and, only with `--allow-destructive`, a truncated JSON body on `POST`/`PUT`/`PATCH`. Error responses (`4xx`/`5xx`) are searched for SQL errors (MySQL, PostgreSQL, Oracle, SQL Server, SQLite, ORMs) and framework debug pages (Django, Werkzeug, Laravel, Symfony, ASP.NET, Rails, Express, debug headers), both High; stack traces (Java, .NET, Python, Node.js, Go, PHP, Ruby, or a `stack` property in a JSON error), Medium; and internal file paths, Low. One finding per operation with short, truncated excerpts.
+- <a id="dy-008"></a>**DY-008 · Undocumented HTTP Methods.** OWASP API9:2023 / API5:2023. For every documented path it sends the methods the path does not declare. In safe mode only `GET` is sent (on paths that do not document `GET`/`HEAD`); `POST`/`PUT`/`PATCH`/`DELETE` and a single `TRACE` (Cross-Site Tracing) are only sent with `--allow-destructive`. A `2xx` is a finding (Medium; High for state-changing methods); `404`/`405`/`501` and `401`/`403` are fine. A control request to a route that cannot exist avoids false positives on catch-all servers: if it answers `2xx` for a method, that method is not checked. `OPTIONS` and `HEAD` are never flagged.
 
 ---
 
@@ -320,6 +329,7 @@ The `$schema` line enables autocompletion and validation in editors such as VS C
 | `credentialHeaders` | string[] | Extra header names that carry credentials, stripped from unauthenticated probes. |
 | `allowDestructive` | boolean | Same as `--allow-destructive`. |
 | `pathParams` | object | Real values for path parameters, by name (`{ "userId": "42" }`). |
+| `secondaryHeaders` | object | Credential headers of a second identity for DY-005 (`{ "Authorization": "Bearer <token of user B>" }`). Same as `--auth-b`. |
 | `baseline` | path | Baseline file. Same as `--baseline`. |
 | `ignore.endpoints` | string[] | Endpoints whose findings are ignored. See below. |
 | `ignore.rules` | string[] | Rule IDs ignored in the whole project. |
@@ -398,7 +408,7 @@ Guardrail API is a fast first line of defense, not a replacement for a full DAST
 - Static rules can only judge what the spec declares. An incomplete or outdated contract produces incomplete results.
 - Dynamic probes are deliberately light: a few requests per operation, no crawling and no login flows (pass a token with `-H`).
 - In safe mode, operations that change state are not probed.
-- Authorization between users (BOLA/IDOR), rate limiting and business logic flaws are not tested yet.
+- Authorization between users (BOLA/IDOR) is only tested for readable objects with known IDs and two identities (`--auth-b`). Rate limiting and business logic flaws are not tested yet.
 
 ---
 
@@ -418,6 +428,7 @@ guardrail-api audit [options]
   -o, --output <path>        Write the report to a file
       --timeout <ms>         Per-request timeout (default: config or 5000)
   -H, --header <k:v...>      Extra HTTP headers for dynamic requests
+      --auth-b <k:v...>      Credential headers of a second user, to test BOLA (DY-005)
       --baseline <file>      Only findings not in this baseline count
       --update-baseline      Write current findings to the baseline
   -h, --help                 Show help

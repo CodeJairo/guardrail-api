@@ -11,6 +11,10 @@ import { unauthenticatedProbeRule } from './dynamic/unauthenticated-probe.js';
 import { securityHeadersRule } from './dynamic/security-headers.js';
 import { corsMisconfigRule } from './dynamic/cors-misconfig.js';
 import { payloadFuzzingRule } from './dynamic/payload-fuzzing.js';
+import { bolaProbeRule } from './dynamic/bola-probe.js';
+import { undocumentedResponsePropertiesRule } from './dynamic/undocumented-response-properties.js';
+import { verboseErrorsRule } from './dynamic/verbose-errors.js';
+import { undocumentedMethodsRule } from './dynamic/undocumented-methods.js';
 
 export const STATIC_RULES: StaticRule[] = [
   missingAuthRule,
@@ -27,6 +31,10 @@ export const DYNAMIC_RULES: DynamicRule[] = [
   securityHeadersRule,
   corsMisconfigRule,
   payloadFuzzingRule,
+  bolaProbeRule,
+  undocumentedResponsePropertiesRule,
+  verboseErrorsRule,
+  undocumentedMethodsRule,
 ];
 
 export function getStaticRules(): StaticRule[] {

@@ -97,6 +97,11 @@ export function printConsoleReport(report: AuditReport, failed: boolean, failThr
     for (const entry of report.coverage.inconclusive) {
       console.log(pc.dim(`     ${entry.ruleId} ${entry.method} ${entry.path}: ${entry.reason}`));
     }
+    for (const skipped of report.coverage.skippedRules ?? []) {
+      console.log(
+        pc.dim(`ℹ️  ${skipped.ruleId} skipped: ${skipped.reason}${skipped.hint ? ` — ${skipped.hint}` : ''}.`)
+      );
+    }
   }
   if (report.errors?.length > 0) {
     console.log(pc.red(pc.bold(`\n${report.errors.length} rule(s) failed to execute:`)));

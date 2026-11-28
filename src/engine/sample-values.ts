@@ -179,3 +179,29 @@ export function resolvePathParams(
 
   return values;
 }
+
+/**
+ * Returns a value for a parameter only when it is *known* rather than guessed:
+ * a user-supplied override (config `pathParams`) or an example documented in the
+ * spec (parameter `example`/`examples`, schema `example`/`examples`/`x-example`).
+ * Defaults, enums and type-based fallbacks are not considered known.
+ */
+export function knownParameterSample(
+  name: string,
+  param?: NormalizedParameter,
+  overrides: Record<string, string> = {}
+): string | undefined {
+  if (Object.prototype.hasOwnProperty.call(overrides, name) && overrides[name] !== undefined) {
+    return String(overrides[name]);
+  }
+  if (!param) return undefined;
+  const fromParam = toPrimitiveString(param.example) ?? firstExample(param.examples);
+  if (fromParam !== undefined) return fromParam;
+  const schema = effectiveSchema(param.schema);
+  if (!schema) return undefined;
+  return (
+    toPrimitiveString(schema.example) ??
+    firstExample(schema.examples) ??
+    toPrimitiveString(schema['x-example'])
+  );
+}

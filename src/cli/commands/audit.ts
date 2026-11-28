@@ -6,6 +6,19 @@ import { loadConfig } from '../../config/loader.js';
 import type { Severity } from '../../rules/types.js';
 import { DEFAULT_BASELINE_FILENAME, updateBaselineFromReport } from '../../engine/baseline.js';
 
+/** Parses repeatable `Key: Value` header options into an object. */
+function parseHeaderOptions(values: unknown): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (!Array.isArray(values)) return headers;
+  for (const h of values) {
+    const separatorIdx = String(h).indexOf(':');
+    if (separatorIdx > 0) {
+      headers[String(h).slice(0, separatorIdx).trim()] = String(h).slice(separatorIdx + 1).trim();
+    }
+  }
+  return headers;
+}
+
 export function createAuditCommand(): Command {
   return new Command('audit')
     .description('Audit OpenAPI specification and target API for security vulnerabilities')
@@ -34,6 +47,11 @@ export function createAuditCommand(): Command {
     .option(
       '-H, --header <headers...>',
       'Custom HTTP headers in Key:Value format (e.g. -H "Authorization: Bearer token")'
+    )
+    .option(
+      '--auth-b <headers...>',
+      'Credential headers of a second identity (another user) in Key:Value format, used to test ' +
+        'Broken Object Level Authorization (DY-005), e.g. --auth-b "Authorization: Bearer token-of-user-b"'
     )
     .option(
       '--baseline <file>',
@@ -78,18 +96,8 @@ export function createAuditCommand(): Command {
           }
         }
 
-        // Parse custom headers
-        const customHeaders: Record<string, string> = {};
-        if (Array.isArray(options.header)) {
-          for (const h of options.header) {
-            const separatorIdx = h.indexOf(':');
-            if (separatorIdx > 0) {
-              const key = h.slice(0, separatorIdx).trim();
-              const val = h.slice(separatorIdx + 1).trim();
-              customHeaders[key] = val;
-            }
-          }
-        }
+        const customHeaders = parseHeaderOptions(options.header);
+        const secondaryHeaders = parseHeaderOptions(options.authB);
 
         const allowDestructive = Boolean(options.allowDestructive ?? config?.allowDestructive);
         if (allowDestructive && !options.staticOnly) {
@@ -112,6 +120,7 @@ export function createAuditCommand(): Command {
           dynamicOnly: Boolean(options.dynamicOnly),
           timeout,
           customHeaders,
+          secondaryHeaders,
           allowDestructive,
           config: config || undefined,
           // When updating, compare against nothing: the baseline is rebuilt below.

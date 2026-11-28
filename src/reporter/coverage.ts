@@ -29,12 +29,17 @@ export function buildCoverageWarnings(coverage: DynamicCoverage): string[] {
 
   const byReason = new Map<string, number>();
   for (const entry of coverage.inconclusive) {
-    const key = entry.statusCode !== undefined ? String(entry.statusCode) : 'network error';
+    const key =
+      entry.statusCode !== undefined
+        ? String(entry.statusCode)
+        : entry.reason.startsWith('network error')
+          ? 'network error'
+          : 'not testable';
     byReason.set(key, (byReason.get(key) ?? 0) + 1);
   }
   if (coverage.inconclusive.length > 0) {
     const reasons = [...byReason.entries()].map(([reason, count]) => `${count}× ${reason}`).join(', ');
-    const hint = [...byReason.keys()].some((k) => k === '404' || k === '405')
+    const hint = [...byReason.keys()].some((k) => k === '404' || k === '405' || k === 'not testable')
       ? ' — set `pathParams` in .guardrailrc.json or add `example` values to the spec'
       : '';
     warnings.push(

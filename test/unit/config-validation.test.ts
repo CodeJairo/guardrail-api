@@ -30,13 +30,15 @@ describe('Config validation', () => {
       credentialHeaders: ['X-Auth-Token'],
       baseline: '.guardrail-baseline.json',
       pathParams: { userId: 42, slug: 'demo' },
-      ignore: { endpoints: ['/health', '/admin/**'], rules: ['st-002'] },
+      secondaryHeaders: { Authorization: 'Bearer token-of-user-b' },
+      ignore: { endpoints: ['/health', '/admin/**'], rules: ['st-002', 'dy-005'] },
       rules: { 'dy-002': 'low', 'ST-003': 'off' },
     });
 
     expect(config.failOn).toBe('HIGH');
     expect(config.pathParams).toEqual({ userId: '42', slug: 'demo' });
-    expect(config.ignore?.rules).toEqual(['ST-002']);
+    expect(config.ignore?.rules).toEqual(['ST-002', 'DY-005']);
+    expect(config.secondaryHeaders).toEqual({ Authorization: 'Bearer token-of-user-b' });
     expect(config.rules).toEqual({ 'DY-002': 'LOW', 'ST-003': 'off' });
   });
 
@@ -50,6 +52,7 @@ describe('Config validation', () => {
       ignore: { endpoint: ['/health'], rules: ['ST-999'] },
       rules: { 'ST-002': 'loud' },
       pathParams: { id: { nested: true } },
+      secondaryHeaders: { Authorization: 42 },
     });
 
     expect(problems).toEqual(
@@ -63,9 +66,10 @@ describe('Config validation', () => {
         "Unknown rule 'ST-999' in 'ignore.rules'.",
         expect.stringContaining("'rules.ST-002' must be 'off' or one of"),
         expect.stringContaining("'pathParams.id' must be a string or number"),
+        "'secondaryHeaders.Authorization' must be a string.",
       ])
     );
-    expect(problems.length).toBe(9);
+    expect(problems.length).toBe(10);
   });
 
   it('rejects non-object configs', () => {

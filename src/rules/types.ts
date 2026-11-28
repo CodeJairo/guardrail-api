@@ -157,6 +157,14 @@ export interface InconclusiveOperation {
   statusCode?: number;
 }
 
+/** A dynamic rule that did not run at all, e.g. because required configuration is missing. */
+export interface SkippedRule {
+  ruleId: string;
+  reason: string;
+  /** How to enable the rule, e.g. "set --auth-b to test BOLA". */
+  hint?: string;
+}
+
 export interface DynamicContext {
   spec: NormalizedApiSpec;
   targetUrl: string;
@@ -167,6 +175,13 @@ export interface DynamicContext {
   pathParams?: Record<string, string>;
   /** Records an operation whose probe result was inconclusive (not a pass). */
   reportInconclusive?: (entry: InconclusiveOperation) => void;
+  /**
+   * Headers of a second identity (config `secondaryHeaders` / `--auth-b`). They replace
+   * the primary credential headers on requests made "as identity B" (DY-005).
+   */
+  secondaryHeaders?: Record<string, string>;
+  /** Records that a rule was skipped entirely (not a pass). */
+  reportRuleSkipped?: (entry: SkippedRule) => void;
 }
 
 /** OWASP API Security Top 10 – 2023 (https://owasp.org/API-Security/editions/2023/en/0x11-t10/). */

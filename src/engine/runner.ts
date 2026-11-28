@@ -2,7 +2,7 @@ import { parseAndNormalizeSpec } from '../parser/index.js';
 import { annotateFindingLocations } from '../parser/source-map.js';
 import { collectCredentialHeaderNames, createHttpClient, isSafeMethod } from './http-client.js';
 import { annotateOwaspCategories, getDynamicRules, getStaticRules } from '../rules/registry.js';
-import type { Finding, InconclusiveOperation, RequestStats, Severity } from '../rules/types.js';
+import type { Finding, InconclusiveOperation, RequestStats, Severity, SkippedRule } from '../rules/types.js';
 import type { GuardrailConfig } from '../config/loader.js';
 import { applyRuleSeverityOverrides } from './severity-overrides.js';
 import { applySuppressions, matchesEndpointPattern, type SuppressionSummary } from './suppression.js';
@@ -19,6 +19,8 @@ export interface AuditOptions {
   allowDestructive?: boolean;
   /** Path parameter values keyed by name. Merged over `config.pathParams`. */
   pathParams?: Record<string, string>;
+  /** Headers of a second identity for BOLA probes (DY-005). Merged over `config.secondaryHeaders`. */
+  secondaryHeaders?: Record<string, string>;
   config?: GuardrailConfig;
   /**
    * Baseline to compare against: a loaded baseline, a file path, `null` to
@@ -35,6 +37,8 @@ export interface DynamicCoverage {
   targetReachable: boolean;
   /** Operations whose probe could not reach a verdict (e.g. 404 on the sample URL). */
   inconclusive: InconclusiveOperation[];
+  /** Dynamic rules that did not run at all (e.g. DY-005 without a secondary identity). */
+  skippedRules: SkippedRule[];
 }
 
 /** A rule that crashed while running. Kept apart from findings: it is a scanner problem. */
@@ -139,16 +143,19 @@ export async function runAudit(options: AuditOptions): Promise<AuditReport> {
   let coverage: DynamicCoverage | undefined;
   const inconclusive: InconclusiveOperation[] = [];
   const pathParams = { ...options.config?.pathParams, ...options.pathParams };
+  const secondaryHeaders = { ...options.config?.secondaryHeaders, ...options.secondaryHeaders };
+  const skippedRules: SkippedRule[] = [];
 
   if (!options.staticOnly && targetUrl) {
     const client = createHttpClient({
       baseUrl: targetUrl,
       timeout: effectiveTimeout,
       customHeaders: mergedHeaders,
-      credentialHeaderNames: collectCredentialHeaderNames(
-        spec.securitySchemes,
-        options.config?.credentialHeaders
-      ),
+      // Identity B's header names are credentials too: they replace A's on BOLA probes
+      credentialHeaderNames: collectCredentialHeaderNames(spec.securitySchemes, [
+        ...(options.config?.credentialHeaders ?? []),
+        ...Object.keys(secondaryHeaders),
+      ]),
       allowDestructive,
     });
 
@@ -172,6 +179,8 @@ export async function runAudit(options: AuditOptions): Promise<AuditReport> {
           timeout: effectiveTimeout,
           pathParams,
           reportInconclusive: (entry) => inconclusive.push(entry),
+          secondaryHeaders,
+          reportRuleSkipped: (entry) => skippedRules.push(entry),
         });
         findings.push(...ruleFindings);
       } catch (err: any) {
@@ -189,6 +198,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditReport> {
       requests,
       targetReachable: requests.sent === 0 || requests.responded > 0,
       inconclusive,
+      skippedRules,
     };
   }
 
@@ -211,6 +221,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditReport> {
         !ignoredRules.has(i.ruleId) &&
         !ignoredEndpoints.some((pattern) => matchesEndpointPattern(pattern, i.path, i.method))
     );
+    coverage.skippedRules = coverage.skippedRules.filter((s) => !ignoredRules.has(s.ruleId));
   }
 
   // 4. Calculate summary metrics
