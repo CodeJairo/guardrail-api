@@ -93,7 +93,10 @@ export function printConsoleReport(report: AuditReport, failed: boolean, failThr
 
     for (const finding of sortedFindings) {
       const badge = formatSeverityBadge(finding.severity);
-      const loc = finding.path ? `${pc.bold(finding.method || '')} ${finding.path}` : 'Specification Root';
+      const endpoint = finding.path ? `${pc.bold(finding.method || '')} ${finding.path}` : 'Specification Root';
+      const loc = finding.location
+        ? `${endpoint} ${pc.dim(`(line ${finding.location.line}, col ${finding.location.column})`)}`
+        : endpoint;
       
       console.log(`${badge} [${pc.dim(finding.ruleId)}] ${pc.bold(finding.title)}`);
       console.log(`   ${pc.dim('Location:')}     ${loc}`);

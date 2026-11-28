@@ -11,6 +11,12 @@ export const SEVERITY_LEVELS: Record<Severity, number> = {
   INFO: 1,
 };
 
+/** 1-based position of a finding inside the local spec file. */
+export interface SourceLocation {
+  line: number;
+  column: number;
+}
+
 export interface Finding {
   ruleId: string;
   title: string;
@@ -22,6 +28,8 @@ export interface Finding {
   remediation: string;
   reproduction?: string;
   details?: Record<string, unknown>;
+  /** Populated by the runner for local spec files (absent for remote URL specs). */
+  location?: SourceLocation;
 }
 
 export type AnyOpenAPISpec =

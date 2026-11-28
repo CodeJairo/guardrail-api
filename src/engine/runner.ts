@@ -1,4 +1,5 @@
 import { parseAndNormalizeSpec } from '../parser/index.js';
+import { annotateFindingLocations } from '../parser/source-map.js';
 import { collectCredentialHeaderNames, createHttpClient, isSafeMethod } from './http-client.js';
 import { getDynamicRules, getStaticRules } from '../rules/registry.js';
 import type { Finding, Severity } from '../rules/types.js';
@@ -134,6 +135,8 @@ export async function runAudit(options: AuditOptions): Promise<AuditReport> {
       }
     }
   }
+
+  annotateFindingLocations(findings, options.specPathOrUrl);
 
   // Filter out findings suppressed by config
   const ignoredRules = new Set(options.config?.ignore?.rules || []);

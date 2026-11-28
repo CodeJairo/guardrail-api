@@ -9,3 +9,4 @@ export async function parseAndNormalizeSpec(inputPathOrUrl: string): Promise<Nor
 
 export * from './loader.js';
 export * from './normalizer.js';
+export * from './source-map.js';
