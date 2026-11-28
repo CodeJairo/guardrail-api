@@ -6,3 +6,4 @@ export * from './engine/http-client.js';
 export * from './reporter/index.js';
 export * from './config/loader.js';
 export * from './cli/index.js';
+export * from './engine/fingerprint.js';
