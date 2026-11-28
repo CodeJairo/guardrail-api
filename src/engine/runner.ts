@@ -5,6 +5,8 @@ import { getDynamicRules, getStaticRules } from '../rules/registry.js';
 import type { Finding, Severity } from '../rules/types.js';
 import type { GuardrailConfig } from '../config/loader.js';
 import { applyRuleSeverityOverrides } from './severity-overrides.js';
+import { applySuppressions, type SuppressionSummary } from './suppression.js';
+import { applyBaselineToReport, resolveBaseline, type Baseline, type BaselineReport } from './baseline.js';
 
 export interface AuditOptions {
   specPathOrUrl: string;
@@ -16,6 +18,11 @@ export interface AuditOptions {
   /** Allow POST/PUT/PATCH/DELETE dynamic probes. Defaults to false (safe mode). */
   allowDestructive?: boolean;
   config?: GuardrailConfig;
+  /**
+   * Baseline to compare against: a loaded baseline, a file path, `null` to
+   * disable it, or omitted to use `config.baseline` when set.
+   */
+  baseline?: Baseline | string | null;
 }
 
 export interface DynamicScope {
@@ -47,6 +54,10 @@ export interface AuditReport {
   summary: AuditSummary;
   /** Present only when dynamic analysis ran. */
   dynamicScope?: DynamicScope;
+  /** Findings removed from `findings`/`summary`, counted by suppression reason. */
+  suppressed?: SuppressionSummary;
+  /** Present only when a baseline was used. */
+  baseline?: BaselineReport;
 }
 
 export async function runAudit(options: AuditOptions): Promise<AuditReport> {
@@ -55,6 +66,8 @@ export async function runAudit(options: AuditOptions): Promise<AuditReport> {
 
   // 1. Parse and normalize specification
   const spec = await parseAndNormalizeSpec(options.specPathOrUrl);
+  // Resolved up front so a missing baseline file fails before any probe is sent
+  const baseline = resolveBaseline(options.baseline, options.config?.baseline);
 
   const findings: Finding[] = [];
 
@@ -139,19 +152,13 @@ export async function runAudit(options: AuditOptions): Promise<AuditReport> {
 
   annotateFindingLocations(findings, options.specPathOrUrl);
 
-  // Filter out findings suppressed by config
-  const ignoredRules = new Set(options.config?.ignore?.rules || []);
-  const ignoredEndpoints = options.config?.ignore?.endpoints || [];
-
-  const activeFindings = applyRuleSeverityOverrides(findings, options.config?.rules).filter((f) => {
-    if (ignoredRules.has(f.ruleId)) {
-      return false;
-    }
-    if (f.path && ignoredEndpoints.some((pattern) => f.path === pattern || f.path?.startsWith(pattern))) {
-      return false;
-    }
-    return true;
-  });
+  // Apply per-rule severity overrides, then drop findings suppressed by config or
+  // inline x-guardrail-ignore (see severity-overrides.ts and suppression.ts)
+  const { kept: activeFindings, suppressed } = applySuppressions(
+    applyRuleSeverityOverrides(findings, options.config?.rules),
+    spec,
+    options.config
+  );
 
   // 4. Calculate summary metrics
   const summary: AuditSummary = {
@@ -165,7 +172,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditReport> {
 
   const endTime = Date.now();
 
-  return {
+  const report: AuditReport = {
     specTitle: spec.title,
     specVersion: spec.version,
     specSource: options.specPathOrUrl,
@@ -177,7 +184,11 @@ export async function runAudit(options: AuditOptions): Promise<AuditReport> {
     findings: activeFindings,
     summary,
     dynamicScope,
+    suppressed,
   };
+
+  // Findings already recorded in the baseline do not count (see baseline.ts)
+  return baseline ? applyBaselineToReport(report, baseline.baseline, baseline.file) : report;
 }
 
 export function shouldFailAudit(

@@ -12,7 +12,10 @@ export interface GuardrailConfig {
   allowDestructive?: boolean;
   /** Extra header names that carry credentials (stripped from unauthenticated probes). */
   credentialHeaders?: string[];
+  /** Path to a baseline file (relative to the working directory). */
+  baseline?: string;
   ignore?: {
+    /** Exact paths or globs (`/admin/**`, `/v1/*\/health`), optionally method-prefixed (`DELETE /users/*`). */
     endpoints?: string[];
     rules?: string[];
   };

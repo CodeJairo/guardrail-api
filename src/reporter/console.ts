@@ -18,6 +18,47 @@ export function formatSeverityBadge(severity: Severity): string {
   }
 }
 
+/** Lines describing suppressed/baselined findings, so nothing is hidden silently. */
+export function formatSuppressionLines(report: AuditReport): string[] {
+  const lines: string[] = [];
+  const suppressed = report.suppressed;
+  if (suppressed) {
+    const { configRule, configEndpoint, inline } = suppressed.byReason;
+    const ignored = configRule + configEndpoint + inline;
+    if (ignored > 0) {
+      const parts = [
+        configRule > 0 ? `${configRule} by config rule ignore` : '',
+        configEndpoint > 0 ? `${configEndpoint} by config endpoint ignore` : '',
+        inline > 0 ? `${inline} by inline x-guardrail-ignore` : '',
+      ].filter(Boolean);
+      lines.push(`${ignored} finding(s) ignored (${parts.join(', ')}); not counted in the summary.`);
+    }
+  }
+  if (report.baseline) {
+    lines.push(
+      `${report.baseline.findings.length} finding(s) suppressed by baseline` +
+        (report.baseline.file ? ` (${report.baseline.file})` : '') +
+        '.'
+    );
+    if (report.baseline.stale.length > 0) {
+      lines.push(
+        `${report.baseline.stale.length} baseline entr${report.baseline.stale.length === 1 ? 'y' : 'ies'} ` +
+          'no longer detected (fixed?). Run with --update-baseline to refresh the baseline.'
+      );
+    }
+  }
+  return lines;
+}
+
+function printSuppressionSummary(report: AuditReport): void {
+  const lines = formatSuppressionLines(report);
+  if (lines.length === 0) return;
+  for (const line of lines) {
+    console.log(pc.dim(`ℹ️  ${line}`));
+  }
+  console.log('');
+}
+
 export function printConsoleReport(report: AuditReport, failed: boolean, failThreshold: Severity): void {
   console.log('\n' + pc.bold(pc.cyan('━'.repeat(70))));
   console.log(pc.bold(pc.cyan('🛡️  GUARDRAIL API SECURITY AUDIT')));
@@ -71,6 +112,8 @@ export function printConsoleReport(report: AuditReport, failed: boolean, failThr
   ]);
 
   console.log(table.toString() + '\n');
+
+  printSuppressionSummary(report);
 
   // Print Findings
   if (report.findings.length === 0) {

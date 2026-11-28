@@ -7,3 +7,5 @@ export * from './reporter/index.js';
 export * from './config/loader.js';
 export * from './cli/index.js';
 export * from './engine/fingerprint.js';
+export * from './engine/suppression.js';
+export * from './engine/baseline.js';

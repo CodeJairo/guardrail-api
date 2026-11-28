@@ -82,11 +82,14 @@ Puedes crear un archivo `.guardrailrc.json` en la raíz de tu proyecto para igno
 ```json
 {
   "failOn": "high",
+  "baseline": ".guardrail-baseline.json",
   "ignore": {
     "endpoints": [
       "/health",
       "/metrics",
-      "/api/v1/ping"
+      "/internal/**",
+      "/v1/*/ping",
+      "DELETE /users/*"
     ],
     "rules": [
       "ST-002"
@@ -105,11 +108,72 @@ Puedes crear un archivo `.guardrailrc.json` en la raíz de tu proyecto para igno
 }
 ```
 
+- `ignore.endpoints`: cada entrada es una ruta **exacta** (`/health` ignora `/health`, pero **no** `/healthcare-records` ni `/health/live`) o un patrón glob sobre la ruta de la especificación:
+  - `*` coincide con un único segmento (`/v1/*/ping` → `/v1/orders/ping`; `/users/*` → `/users/{id}`).
+  - `**` coincide con cualquier número de segmentos (`/internal/**` → `/internal`, `/internal/a/b`).
+  - `?` coincide con un carácter dentro de un segmento.
+  - Las plantillas OpenAPI como `{id}` son literales.
+  - Prefijo opcional de método HTTP (sin distinguir mayúsculas): `"DELETE /users/*"` solo ignora el `DELETE`. Un patrón con método nunca ignora hallazgos sin método (p. ej. cabeceras globales).
+  - ⚠️ **Cambio de comportamiento:** antes la coincidencia era por prefijo (`startsWith`). Si usabas `"/admin"` para ignorar todo lo que cuelga de `/admin`, cámbialo por `"/admin/**"`.
+- `ignore.rules`: IDs de reglas a ignorar en todo el proyecto.
+- `baseline`: ruta (relativa al directorio de trabajo) del archivo baseline; equivalente a `--baseline`. Ver [Adopción en proyectos existentes](#-adopción-en-proyectos-existentes).
 - `allowDestructive`: equivalente a `--allow-destructive`.
 - `credentialHeaders`: cabeceras adicionales que contienen credenciales. Se eliminan de los probes no autenticados (DY-001), junto con `Authorization`, `Cookie`, `Proxy-Authorization`, `X-API-Key` y las cabeceras `apiKey` declaradas en `securitySchemes`.
 - **`rules`** (opcional): sobrescribe la severidad de todos los hallazgos de una regla. Acepta `critical`, `high`, `medium`, `low`, `info` (sin distinguir mayúsculas/minúsculas) u `off` para descartar los hallazgos de esa regla. Se aplica antes de calcular el resumen y el umbral `failOn`.
 
 El CLI detecta automáticamente `.guardrailrc.json` en el directorio de trabajo, o puedes indicar una ruta con `--config <path>`.
+
+### Supresión en línea: `x-guardrail-ignore`
+
+También puedes suprimir hallazgos directamente en la especificación con la extensión `x-guardrail-ignore`, junto al código que justifica la excepción. Acepta `true` (ignora todas las reglas) o un array de IDs de reglas, y puede ir en tres niveles:
+
+```yaml
+x-guardrail-ignore: ["DY-004"]        # Raíz: aplica a todo el documento
+paths:
+  /health:
+    x-guardrail-ignore: true          # Path item: todas las operaciones de /health
+    get:
+      responses: { "200": { description: OK } }
+  /users/{id}:
+    delete:
+      x-guardrail-ignore: ["ST-003"]  # Operación: solo DELETE /users/{id}
+```
+
+Los hallazgos sin ruta (p. ej. a nivel de especificación) solo respetan la extensión de la raíz.
+
+### Transparencia de las supresiones
+
+Ningún hallazgo se oculta en silencio: el informe incluye el campo `suppressed` con el conteo por motivo, y la consola muestra un resumen (p. ej. `3 finding(s) ignored (2 by config rule ignore, 1 by inline x-guardrail-ignore)`). Cada hallazgo cuenta una sola vez, en el primer motivo que aplica (regla del config → endpoint del config → extensión en línea → baseline):
+
+```json
+"suppressed": {
+  "total": 13,
+  "byReason": { "configRule": 2, "configEndpoint": 1, "inline": 0, "baseline": 10 }
+}
+```
+
+---
+
+## 🧭 Adopción en proyectos existentes
+
+En una API con historia, la primera auditoría suele arrojar decenas de hallazgos y bloquear el pipeline desde el día uno. El **baseline** registra la deuda existente para que el CI solo falle por hallazgos **nuevos**:
+
+```bash
+# 1. Registrar los hallazgos actuales (crea .guardrail-baseline.json)
+guardrail-api audit -s ./openapi.yaml --static-only --update-baseline
+
+# 2. Versionar el baseline junto al código
+git add .guardrail-baseline.json
+
+# 3. En CI: solo los hallazgos que no están en el baseline cuentan para --fail-on
+guardrail-api audit -s ./openapi.yaml --static-only --baseline .guardrail-baseline.json --fail-on high
+```
+
+- Formato: `{ "version": 1, "generatedAt": "...", "findings": [{ "fingerprint", "ruleId", "method", "path", "title" }] }`, ordenado para que los diffs sean estables. La identidad de cada hallazgo es su huella estable (regla, método, ruta, título y parámetro), por lo que no cambia entre ejecuciones.
+- Los hallazgos del baseline **no** aparecen en `findings` ni en `summary`, pero siguen disponibles en el informe JSON bajo `baseline.findings`; la consola muestra `N finding(s) suppressed by baseline`.
+- Las entradas del baseline que ya no se detectan (corregidas) se listan en `baseline.stale` y la consola sugiere refrescarlo con `--update-baseline`. Ejecuta el baseline con el mismo alcance (`--static-only`, `--target`…) con que lo generaste; de lo contrario, los hallazgos dinámicos aparecerán como obsoletos.
+- Si el archivo indicado no existe, la auditoría falla con un error explícito (salvo con `--update-baseline`, que lo crea).
+- Con `--update-baseline` la ejecución siempre termina con código `0`, ya que todos los hallazgos quedan registrados. Los hallazgos ignorados por config o por `x-guardrail-ignore` no se escriben en el baseline.
 
 ---
 
@@ -127,6 +191,8 @@ El CLI detecta automáticamente `.guardrailrc.json` en el directorio de trabajo,
 | `-o, --output <path>` | Guardar el informe generado en la ruta indicada. | - |
 | `--timeout <ms>` | Tiempo límite por petición HTTP en milisegundos. | `5000` |
 | `-H, --header <key:val...>` | Cabeceras HTTP adicionales para las peticiones dinámicas. | - |
+| `--baseline <file>` | Archivo baseline: los hallazgos registrados en él se reportan pero no cuentan para el resumen ni para `--fail-on`. | `baseline` del config |
+| `--update-baseline` | Escribe (o sobrescribe) el baseline con los hallazgos actuales, en `--baseline`, en `baseline` del config o en `.guardrail-baseline.json`. | `false` |
 
 ---
 

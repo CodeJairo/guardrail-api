@@ -4,6 +4,7 @@ import { runAudit, shouldFailAudit } from '../../engine/runner.js';
 import { handleReportOutput, type ReportFormat } from '../../reporter/index.js';
 import { loadConfig } from '../../config/loader.js';
 import type { Severity } from '../../rules/types.js';
+import { DEFAULT_BASELINE_FILENAME, updateBaselineFromReport } from '../../engine/baseline.js';
 
 export function createAuditCommand(): Command {
   return new Command('audit')
@@ -31,6 +32,14 @@ export function createAuditCommand(): Command {
     .option(
       '-H, --header <headers...>',
       'Custom HTTP headers in Key:Value format (e.g. -H "Authorization: Bearer token")'
+    )
+    .option(
+      '--baseline <file>',
+      'Baseline file: findings recorded in it are reported but do not count toward --fail-on'
+    )
+    .option(
+      '--update-baseline',
+      `Write current findings to the baseline file (--baseline, config "baseline" or ${DEFAULT_BASELINE_FILENAME})`
     )
     .action(async (options) => {
       try {
@@ -83,7 +92,7 @@ export function createAuditCommand(): Command {
           console.log(pc.cyan('🔍 Starting Guardrail API Security Audit...'));
         }
 
-        const report = await runAudit({
+        let report = await runAudit({
           specPathOrUrl: options.spec,
           targetUrl: options.target,
           staticOnly: Boolean(options.staticOnly),
@@ -92,7 +101,19 @@ export function createAuditCommand(): Command {
           customHeaders,
           allowDestructive,
           config: config || undefined,
+          // When updating, compare against nothing: the baseline is rebuilt below.
+          baseline: options.updateBaseline ? null : options.baseline,
         });
+
+        if (options.updateBaseline) {
+          report = updateBaselineFromReport(report, options.baseline ?? config?.baseline);
+          // stderr keeps machine-readable stdout (json/sarif) intact
+          console.error(
+            pc.green(
+              `Baseline updated: ${report.baseline?.findings.length ?? 0} finding(s) written to ${report.baseline?.file}`
+            )
+          );
+        }
 
         const failed = shouldFailAudit(report.summary, failThreshold);
 
