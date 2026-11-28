@@ -251,15 +251,15 @@ Every finding carries its rule's [OWASP API Security Top 10 (2023)](https://owas
 
 | Category | Rules | Coverage |
 | :--- | :--- | :--- |
-| API1:2023 Broken Object Level Authorization | — | Not covered yet (needs multi-user probes) |
+| API1:2023 Broken Object Level Authorization | DY-005 | Cross-user access to the same object (needs a second identity with `--auth-b`) |
 | API2:2023 Broken Authentication | ST-001, ST-003, ST-005, DY-001 | Missing/unenforced auth, weak flows |
-| API3:2023 Broken Object Property Level Authorization | ST-002 | Mass assignment only, not excessive data exposure |
+| API3:2023 Broken Object Property Level Authorization | ST-002, DY-006 | Mass assignment and undocumented response properties |
 | API4:2023 Unrestricted Resource Consumption | ST-002 | Unbounded inputs only, no rate limiting checks |
-| API5:2023 Broken Function Level Authorization | ST-003 | Unauthenticated sensitive/destructive endpoints only |
+| API5:2023 Broken Function Level Authorization | ST-003, DY-008 | Unauthenticated sensitive/destructive endpoints, undocumented methods (no role-based checks) |
 | API6:2023 Unrestricted Access to Sensitive Business Flows | — | Not covered (business logic) |
 | API7:2023 Server Side Request Forgery | ST-006 | URL-accepting inputs in the contract (no live SSRF probes) |
-| API8:2023 Security Misconfiguration | ST-004, ST-007, DY-002, DY-003, DY-004 | Transport, leaked secrets, headers, CORS, error handling |
-| API9:2023 Improper Inventory Management | — | Not covered yet |
+| API8:2023 Security Misconfiguration | ST-004, ST-007, DY-002, DY-003, DY-004, DY-007 | Transport, leaked secrets, headers, CORS, error handling, verbose errors |
+| API9:2023 Improper Inventory Management | DY-008 | HTTP methods accepted but not documented (no API version or host inventory) |
 | API10:2023 Unsafe Consumption of APIs | — | Not covered (depends on server-side code) |
 
 ### Static rules

@@ -251,15 +251,15 @@ Cada hallazgo incluye las categorías del [OWASP API Security Top 10 (2023)](htt
 
 | Categoría | Reglas | Cobertura |
 | :--- | :--- | :--- |
-| API1:2023 Broken Object Level Authorization | — | Aún no cubierta (requiere pruebas con varios usuarios) |
+| API1:2023 Broken Object Level Authorization | DY-005 | Acceso de un usuario a objetos de otro (requiere una segunda identidad con `--auth-b`) |
 | API2:2023 Broken Authentication | ST-001, ST-003, ST-005, DY-001 | Autenticación ausente o no aplicada, flujos débiles |
-| API3:2023 Broken Object Property Level Authorization | ST-002 | Solo mass assignment, no la exposición excesiva de datos |
+| API3:2023 Broken Object Property Level Authorization | ST-002, DY-006 | Mass assignment y propiedades no documentadas en las respuestas |
 | API4:2023 Unrestricted Resource Consumption | ST-002 | Solo entradas sin límites, sin revisión de rate limiting |
-| API5:2023 Broken Function Level Authorization | ST-003 | Solo endpoints sensibles o destructivos sin autenticación |
+| API5:2023 Broken Function Level Authorization | ST-003, DY-008 | Endpoints sensibles o destructivos sin autenticación, métodos no documentados (sin revisión por roles) |
 | API6:2023 Unrestricted Access to Sensitive Business Flows | — | No cubierta (lógica de negocio) |
 | API7:2023 Server Side Request Forgery | ST-006 | Entradas que aceptan URLs en el contrato (sin pruebas SSRF en vivo) |
-| API8:2023 Security Misconfiguration | ST-004, ST-007, DY-002, DY-003, DY-004 | Transporte, secretos filtrados, cabeceras, CORS, manejo de errores |
-| API9:2023 Improper Inventory Management | — | Aún no cubierta |
+| API8:2023 Security Misconfiguration | ST-004, ST-007, DY-002, DY-003, DY-004, DY-007 | Transporte, secretos filtrados, cabeceras, CORS, manejo de errores, errores verbosos |
+| API9:2023 Improper Inventory Management | DY-008 | Métodos HTTP aceptados pero no documentados (sin inventario de versiones ni hosts) |
 | API10:2023 Unsafe Consumption of APIs | — | No cubierta (depende del código del servidor) |
 
 ### Reglas estáticas
