@@ -12,6 +12,7 @@ export const unauthenticatedProbeRule: DynamicRule = {
   name: 'Missing Authentication Enforcement',
   description: 'Verifies that operations marked with security schemes properly reject unauthenticated requests with HTTP 401 or 403',
   defaultSeverity: 'CRITICAL',
+  owasp: ['API2:2023'],
   async run(context: DynamicContext): Promise<Finding[]> {
     const findings: Finding[] = [];
     const { spec, client } = context;

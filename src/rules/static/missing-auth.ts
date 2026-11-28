@@ -5,6 +5,7 @@ export const missingAuthRule: StaticRule = {
   name: 'Missing Authentication Scheme',
   description: 'Verifies that operations define authentication schemes (JWT/Bearer, API Keys, etc.)',
   defaultSeverity: 'HIGH',
+  owasp: ['API2:2023'],
   run(context: StaticContext): Finding[] {
     const findings: Finding[] = [];
     const { spec } = context;

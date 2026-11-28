@@ -7,6 +7,7 @@ export const securityHeadersRule: DynamicRule = {
   name: 'Security Headers Validation',
   description: 'Verifies the presence of recommended HTTP security headers and absence of information leakage headers',
   defaultSeverity: 'MEDIUM',
+  owasp: ['API8:2023'],
   async run(context: DynamicContext): Promise<Finding[]> {
     const findings: Finding[] = [];
     const { spec, client } = context;

@@ -9,6 +9,7 @@ export const corsMisconfigRule: DynamicRule = {
   name: 'CORS Misconfiguration Check',
   description: 'Verifies whether the API improperly permits untrusted origins or exposes credentials to arbitrary origins',
   defaultSeverity: 'HIGH',
+  owasp: ['API8:2023'],
   async run(context: DynamicContext): Promise<Finding[]> {
     const findings: Finding[] = [];
     const { spec, client } = context;

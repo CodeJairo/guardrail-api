@@ -69,6 +69,7 @@ export const unprotectedEndpointsRule: StaticRule = {
   name: 'Unprotected Sensitive or Destructive Endpoints',
   description: 'Identifies sensitive or administrative endpoints exposed without authentication or role restrictions',
   defaultSeverity: 'CRITICAL',
+  owasp: ['API2:2023', 'API5:2023'],
   run(context: StaticContext): Finding[] {
     const findings: Finding[] = [];
     const { spec } = context;

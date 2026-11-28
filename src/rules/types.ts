@@ -147,11 +147,29 @@ export interface DynamicContext {
   reportInconclusive?: (entry: InconclusiveOperation) => void;
 }
 
+/** OWASP API Security Top 10 – 2023 (https://owasp.org/API-Security/editions/2023/en/0x11-t10/). */
+export const OWASP_API_TOP10_2023 = {
+  'API1:2023': 'Broken Object Level Authorization',
+  'API2:2023': 'Broken Authentication',
+  'API3:2023': 'Broken Object Property Level Authorization',
+  'API4:2023': 'Unrestricted Resource Consumption',
+  'API5:2023': 'Broken Function Level Authorization',
+  'API6:2023': 'Unrestricted Access to Sensitive Business Flows',
+  'API7:2023': 'Server Side Request Forgery',
+  'API8:2023': 'Security Misconfiguration',
+  'API9:2023': 'Improper Inventory Management',
+  'API10:2023': 'Unsafe Consumption of APIs',
+} as const;
+
+export type OwaspApiCategory = keyof typeof OWASP_API_TOP10_2023;
+
 export interface StaticRule {
   id: string;
   name: string;
   description: string;
   defaultSeverity: Severity;
+  /** OWASP API Security Top 10 (2023) categories this rule covers, e.g. ['API2:2023']. */
+  owasp: readonly OwaspApiCategory[];
   run(context: StaticContext): Promise<Finding[]> | Finding[];
 }
 
@@ -160,5 +178,7 @@ export interface DynamicRule {
   name: string;
   description: string;
   defaultSeverity: Severity;
+  /** OWASP API Security Top 10 (2023) categories this rule covers, e.g. ['API2:2023']. */
+  owasp: readonly OwaspApiCategory[];
   run(context: DynamicContext): Promise<Finding[]> | Finding[];
 }

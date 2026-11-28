@@ -218,6 +218,7 @@ export const strictValidationRule: StaticRule = {
   description:
     'Verifies that input parameters and request bodies enforce strict typing and constraints (length, bounds, regex), and flags request bodies that expose server-controlled properties (mass assignment)',
   defaultSeverity: 'MEDIUM',
+  owasp: ['API3:2023', 'API4:2023'],
   run(context: StaticContext): Finding[] {
     const findings: Finding[] = [];
     const { spec } = context;

@@ -7,6 +7,7 @@ export const payloadFuzzingRule: DynamicRule = {
   name: 'Input Validation Fuzzing & Error Handling',
   description: 'Fuzzes parameters and request bodies with invalid types and special characters to verify graceful handling (400 Bad Request) instead of internal server errors (500)',
   defaultSeverity: 'HIGH',
+  owasp: ['API8:2023'],
   async run(context: DynamicContext): Promise<Finding[]> {
     const findings: Finding[] = [];
     const { spec, client } = context;
