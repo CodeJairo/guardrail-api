@@ -128,26 +128,28 @@ El CLI detecta automáticamente `.guardrailrc.json` en el directorio de trabajo,
 ## 🛡️ Catálogo de Reglas de Seguridad
 
 ### Reglas Estáticas (SAST)
-- **`ST-001: Missing Authentication Scheme`**:
+- <a id="st-001"></a>**`ST-001: Missing Authentication Scheme`**:
   Verifica si los endpoints o la especificación carecen de esquemas de autenticación (JWT/Bearer, API Key, OAuth2).
-- **`ST-002: Strict Parameter & Schema Validation`**:
+- <a id="st-002"></a>**`ST-002: Strict Parameter & Schema Validation`**:
   Detecta parámetros sin tipo, cadenas sin restricciones de longitud o formato (`maxLength`, `pattern`), números sin límites (`minimum`, `maximum`) y objetos de request body sin `additionalProperties: false` (riesgo de Mass Assignment).
-- **`ST-003: Unprotected Sensitive Endpoints`**:
+- <a id="st-003"></a>**`ST-003: Unprotected Sensitive Endpoints`**:
   Identifica endpoints administrativos o de recursos sensibles (`/admin`, `/users`, `/accounts`, etc.) y métodos destructivos (`DELETE`, `PUT`, `PATCH`) expuestos sin autenticación.
 
 ### Reglas Dinámicas (DAST)
-- **`DY-001: Missing Authentication Enforcement`**:
+- <a id="dy-001"></a>**`DY-001: Missing Authentication Enforcement`**:
   Intenta consumir endpoints documentados como protegidos sin enviar credenciales. Dispara alerta `CRÍTICA` si la API responde con `200 OK` u otro código de éxito en lugar de `401 Unauthorized` o `403 Forbidden`.
-- **`DY-002: Security Headers Validation`**:
+- <a id="dy-002"></a>**`DY-002: Security Headers Validation`**:
   Verifica la presencia de `X-Content-Type-Options: nosniff`, `Strict-Transport-Security`, `X-Frame-Options` / CSP `frame-ancestors`, `Content-Security-Policy`, y alerta ante fugas de versión en `X-Powered-By` y `Server`.
-- **`DY-003: CORS Misconfiguration Check`**:
+- <a id="dy-003"></a>**`DY-003: CORS Misconfiguration Check`**:
   Envía peticiones con `Origin: https://malicious-domain.com` y detecta orígenes arbitrarios reflejados, orígenes con credenciales activas (`Access-Control-Allow-Credentials: true`) y comodines `*` en endpoints autenticados.
-- **`DY-004: Input Validation Fuzzing & Error Handling`**:
+- <a id="dy-004"></a>**`DY-004: Input Validation Fuzzing & Error Handling`**:
   Envía entradas malformadas y tipos inconsistentes. Alerta con severidad `ALTA` si la API colapsa con `500 Internal Server Error` en vez de responder con una excepción controlada (`400 Bad Request` o `422 Unprocessable Entity`).
 
 ---
 
 ## 🔄 Integración con GitHub Actions
+
+El paquete está publicado en npm, por lo que no es necesario clonar ni compilar el proyecto: basta con `npx guardrail-api@latest`. Para subir el reporte a GitHub Code Scanning con `github/codeql-action/upload-sarif`, el job necesita el permiso `security-events: write` (y `contents: read` para el checkout).
 
 ```yaml
 name: API Security Audit
@@ -160,6 +162,9 @@ on:
 jobs:
   security-audit:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # requerido por upload-sarif
     steps:
       - uses: actions/checkout@v4
 
@@ -168,17 +173,9 @@ jobs:
         with:
           node-version: 22
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Install dependencies & Build
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm run build
-
       - name: Run Guardrail API Security Audit
         run: |
-          ./bin/guardrail.js audit \
+          npx --yes guardrail-api@latest audit \
             --spec ./docs/openapi.yaml \
             --target https://staging-api.example.com \
             --fail-on critical \
@@ -191,6 +188,15 @@ jobs:
         with:
           sarif_file: results.sarif
 ```
+
+> Ejecuta el comando desde la raíz del repositorio: el reporte SARIF usa rutas relativas a ese directorio (`uriBaseId: %SRCROOT%`) para que GitHub enlace cada alerta al archivo de la especificación.
+
+### ¿Qué incluye el reporte SARIF?
+
+- **Ubicación exacta (`region`)**: para especificaciones locales (JSON o YAML) cada hallazgo apunta a la línea y columna de la operación (`paths./pets/{id}.get`), del parámetro afectado o del `requestBody`; los hallazgos globales apuntan a `security` / `components.securitySchemes` (estáticos) o a `servers` (dinámicos). Las especificaciones remotas (URL) se reportan sin región.
+- **Seguimiento entre ejecuciones (`partialFingerprints`)**: huella estable `guardrailFingerprint/v1` para que GitHub cierre o deduplique alertas correctamente.
+- **Severidad (`security-severity`)**: `CRITICAL` → 9.5, `HIGH` → 8.0, `MEDIUM` → 5.5, `LOW` → 3.0, `INFO` → 1.0. Cada regla toma la severidad más alta entre su severidad por defecto y los hallazgos de la ejecución; el `level` de cada resultado (`error` / `warning` / `note`) sigue la severidad del hallazgo.
+- **Metadatos de regla**: `tags` (`security`, `sast`/`dast`, CWE), `precision` y `helpUri` hacia la entrada de la regla en el catálogo de este README (por ejemplo [`#st-001`](#st-001)).
 
 ---
 

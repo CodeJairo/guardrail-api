@@ -1,19 +1,28 @@
+import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import { runAudit } from '../../src/engine/runner.js';
-import { generateSarifReport } from '../../src/reporter/sarif.js';
+import type { AuditReport } from '../../src/engine/runner.js';
+import { fingerprintFinding } from '../../src/engine/fingerprint.js';
+import {
+  FINGERPRINT_KEY,
+  SECURITY_SEVERITY_SCORES,
+  generateSarifReport,
+  severityToSarifLevel,
+} from '../../src/reporter/sarif.js';
+
+const repoRoot = path.resolve(__dirname, '../..');
+const fixturePath = path.resolve(__dirname, '../fixtures/petstore-vulnerable.json');
+const yamlFixturePath = path.resolve(__dirname, '../fixtures/petstore-vulnerable.yaml');
+const pkgVersion = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')).version;
+
+const sarifFor = (report: AuditReport, srcRoot = repoRoot) => JSON.parse(generateSarifReport(report, { srcRoot }));
 
 describe('SARIF 2.1.0 Reporter for GitHub Code Scanning', () => {
-  const fixturePath = path.resolve(__dirname, '../fixtures/petstore-vulnerable.json');
-
   it('should generate valid SARIF 2.1.0 JSON matching the specification', async () => {
-    const report = await runAudit({
-      specPathOrUrl: fixturePath,
-      staticOnly: true,
-    });
-
-    const sarifJson = generateSarifReport(report);
-    const parsed = JSON.parse(sarifJson);
+    const report = await runAudit({ specPathOrUrl: fixturePath, staticOnly: true });
+    const parsed = sarifFor(report);
 
     expect(parsed.$schema).toContain('sarif-schema-2.1.0.json');
     expect(parsed.version).toBe('2.1.0');
@@ -22,15 +31,137 @@ describe('SARIF 2.1.0 Reporter for GitHub Code Scanning', () => {
 
     const run = parsed.runs[0];
     expect(run.tool.driver.name).toBe('guardrail-api');
+    expect(run.tool.driver.version).toBe(pkgVersion);
+    expect(run.tool.driver.informationUri).toBe('https://github.com/CodeJairo/guardrail-api');
     expect(run.tool.driver.rules.length).toBeGreaterThan(0);
-
-    // Results mapping
     expect(run.results.length).toBe(report.findings.length);
 
-    const firstResult = run.results[0];
-    expect(firstResult.ruleId).toBeDefined();
-    expect(['error', 'warning', 'note']).toContain(firstResult.level);
-    expect(firstResult.message.text).toBeDefined();
-    expect(firstResult.locations[0].physicalLocation.artifactLocation.uri).toBe(fixturePath);
+    const ruleIds = run.tool.driver.rules.map((r: any) => r.id);
+    expect(new Set(ruleIds).size).toBe(ruleIds.length);
+
+    for (const result of run.results) {
+      expect(result.ruleId).toBeDefined();
+      expect(ruleIds[result.ruleIndex]).toBe(result.ruleId);
+      expect(['error', 'warning', 'note']).toContain(result.level);
+      expect(typeof result.message.text).toBe('string');
+      expect(result.locations).toHaveLength(1);
+    }
+  });
+
+  it('uses a repo-relative uri with %SRCROOT% and declares originalUriBaseIds', async () => {
+    const report = await runAudit({ specPathOrUrl: fixturePath, staticOnly: true });
+    const run = sarifFor(report).runs[0];
+
+    const artifact = run.results[0].locations[0].physicalLocation.artifactLocation;
+    expect(artifact.uri).toBe('test/fixtures/petstore-vulnerable.json');
+    expect(artifact.uriBaseId).toBe('%SRCROOT%');
+
+    const base = run.originalUriBaseIds['%SRCROOT%'].uri;
+    expect(base).toBe(`${pathToFileURL(repoRoot).href}/`);
+    expect(base.endsWith('/')).toBe(true);
+  });
+
+  it('keeps remote URL specs as-is and files outside srcRoot as absolute file URIs', () => {
+    const report: AuditReport = {
+      specTitle: 't',
+      specVersion: '1',
+      specSource: 'https://example.com/openapi.yaml',
+      startTime: new Date().toISOString(),
+      endTime: new Date().toISOString(),
+      durationMs: 0,
+      totalOperations: 0,
+      findings: [
+        { ruleId: 'ST-001', title: 'x', severity: 'HIGH', category: 'static', message: 'm', remediation: 'r' },
+      ],
+      summary: { critical: 0, high: 1, medium: 0, low: 0, info: 0, total: 1 },
+    };
+    let run = sarifFor(report).runs[0];
+    let artifact = run.results[0].locations[0].physicalLocation.artifactLocation;
+    expect(artifact).toEqual({ uri: 'https://example.com/openapi.yaml' });
+    expect(run.originalUriBaseIds).toBeUndefined();
+    expect(run.results[0].locations[0].physicalLocation.region).toBeUndefined();
+
+    run = sarifFor({ ...report, specSource: fixturePath }, path.join(repoRoot, 'src')).runs[0];
+    artifact = run.results[0].locations[0].physicalLocation.artifactLocation;
+    expect(artifact.uri).toBe(pathToFileURL(fixturePath).href);
+    expect(artifact.uriBaseId).toBeUndefined();
+  });
+
+  it('adds a region pointing at the operation line in the spec (JSON and YAML)', async () => {
+    const report = await runAudit({ specPathOrUrl: fixturePath, staticOnly: true });
+    const run = sarifFor(report).runs[0];
+
+    const adminDelete = run.results.find(
+      (r: any) => r.ruleId === 'ST-003' && r.locations[0].logicalLocations[0].name === 'DELETE /admin/users'
+    );
+    expect(adminDelete).toBeDefined();
+    expect(adminDelete.locations[0].physicalLocation.region).toEqual({ startLine: 119, startColumn: 7 });
+
+    const idParam = run.results.find(
+      (r: any) => r.ruleId === 'ST-002' && r.properties.details?.parameter === 'id'
+    );
+    expect(idParam.locations[0].physicalLocation.region).toEqual({ startLine: 94, startColumn: 11 });
+
+    for (const result of run.results) {
+      expect(result.locations[0].physicalLocation.region.startLine).toBeGreaterThanOrEqual(1);
+    }
+
+    const yamlRun = sarifFor(await runAudit({ specPathOrUrl: yamlFixturePath, staticOnly: true })).runs[0];
+    const yamlGet = yamlRun.results.find(
+      (r: any) => r.ruleId === 'ST-001' && r.locations[0].logicalLocations[0].name === 'GET /pets'
+    );
+    expect(yamlGet.locations[0].physicalLocation.region).toEqual({ startLine: 10, startColumn: 5 });
+  });
+
+  it('emits stable partialFingerprints that match fingerprintFinding', async () => {
+    const reportA = await runAudit({ specPathOrUrl: fixturePath, staticOnly: true });
+    const reportB = await runAudit({ specPathOrUrl: fixturePath, staticOnly: true });
+    const a = sarifFor(reportA).runs[0].results;
+    const b = sarifFor(reportB).runs[0].results;
+
+    const fpsA = a.map((r: any) => r.partialFingerprints[FINGERPRINT_KEY]);
+    const fpsB = b.map((r: any) => r.partialFingerprints[FINGERPRINT_KEY]);
+    expect(fpsA).toEqual(fpsB);
+    expect(fpsA).toEqual(reportA.findings.map(fingerprintFinding));
+    for (const fp of fpsA) expect(fp).toMatch(/^[0-9a-f]{32}$/);
+    expect(new Set(fpsA).size).toBe(fpsA.length);
+  });
+
+  it('declares security-severity, tags, precision and helpUri on each rule', async () => {
+    const report = await runAudit({ specPathOrUrl: fixturePath, staticOnly: true });
+    const run = sarifFor(report).runs[0];
+
+    for (const rule of run.tool.driver.rules) {
+      expect(rule.helpUri).toBe(`https://github.com/CodeJairo/guardrail-api#${rule.id.toLowerCase()}`);
+      expect(rule.shortDescription.text).toBeTruthy();
+      expect(rule.properties.tags).toContain('security');
+      expect(['very-high', 'high', 'medium', 'low']).toContain(rule.properties.precision);
+      const score = rule.properties['security-severity'];
+      expect(typeof score).toBe('string');
+      expect(Number(score)).toBeGreaterThan(0);
+      expect(Number(score)).toBeLessThanOrEqual(10);
+      expect(rule.defaultConfiguration.level).toBeDefined();
+    }
+
+    // ST-001 emits a CRITICAL root finding in the fixture: the rule takes the highest severity.
+    const st001 = run.tool.driver.rules.find((r: any) => r.id === 'ST-001');
+    const hasCritical = report.findings.some((f) => f.ruleId === 'ST-001' && f.severity === 'CRITICAL');
+    expect(st001.properties['security-severity']).toBe(
+      hasCritical ? SECURITY_SEVERITY_SCORES.CRITICAL : SECURITY_SEVERITY_SCORES.HIGH
+    );
+
+    // Result level stays consistent with each finding's own severity.
+    run.results.forEach((result: any, i: number) => {
+      expect(result.level).toBe(severityToSarifLevel(report.findings[i].severity));
+    });
+  });
+
+  it('maps severities to GitHub-compatible scores', () => {
+    expect(Number(SECURITY_SEVERITY_SCORES.CRITICAL)).toBeGreaterThan(9.0);
+    expect(Number(SECURITY_SEVERITY_SCORES.HIGH)).toBeGreaterThanOrEqual(7.0);
+    expect(Number(SECURITY_SEVERITY_SCORES.HIGH)).toBeLessThan(9.0);
+    expect(Number(SECURITY_SEVERITY_SCORES.MEDIUM)).toBeGreaterThanOrEqual(4.0);
+    expect(Number(SECURITY_SEVERITY_SCORES.MEDIUM)).toBeLessThan(7.0);
+    expect(Number(SECURITY_SEVERITY_SCORES.LOW)).toBeLessThan(4.0);
   });
 });

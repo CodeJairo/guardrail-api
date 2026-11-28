@@ -1,5 +1,47 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { AuditReport } from '../engine/runner.js';
+import { fingerprintFinding } from '../engine/fingerprint.js';
+import { findRuleById } from '../rules/registry.js';
+import { SEVERITY_LEVELS } from '../rules/types.js';
 import type { Finding, Severity } from '../rules/types.js';
+
+export const SARIF_SCHEMA_URI =
+  'https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json';
+export const TOOL_INFORMATION_URI = 'https://github.com/CodeJairo/guardrail-api';
+/** Key used in `partialFingerprints`; bump the version if the hash inputs change. */
+export const FINGERPRINT_KEY = 'guardrailFingerprint/v1';
+const SRCROOT = '%SRCROOT%';
+
+/**
+ * GitHub Code Scanning derives the displayed severity from the rule's
+ * `properties["security-severity"]` (a CVSS-like 0.0-10.0 score):
+ *   > 9.0 Critical, 7.0-8.9 High, 4.0-6.9 Medium, 0.1-3.9 Low.
+ */
+export const SECURITY_SEVERITY_SCORES: Record<Severity, string> = {
+  CRITICAL: '9.5',
+  HIGH: '8.0',
+  MEDIUM: '5.5',
+  LOW: '3.0',
+  INFO: '1.0',
+};
+
+/** Per-rule SARIF metadata: CWE tags and detection precision. */
+const RULE_METADATA: Record<string, { cwe?: string; precision: 'very-high' | 'high' | 'medium' | 'low' }> = {
+  'ST-001': { cwe: '306', precision: 'high' },
+  'ST-002': { cwe: '20', precision: 'medium' },
+  'ST-003': { cwe: '285', precision: 'medium' },
+  'DY-001': { cwe: '306', precision: 'high' },
+  'DY-002': { cwe: '693', precision: 'high' },
+  'DY-003': { cwe: '942', precision: 'high' },
+  'DY-004': { cwe: '20', precision: 'medium' },
+};
+
+export interface SarifOptions {
+  /** Directory URIs are made relative to (the repository root). Defaults to process.cwd(). */
+  srcRoot?: string;
+}
 
 export function severityToSarifLevel(severity: Severity): 'error' | 'warning' | 'note' | 'none' {
   switch (severity) {
@@ -16,55 +58,126 @@ export function severityToSarifLevel(severity: Severity): 'error' | 'warning' | 
   }
 }
 
-export function generateSarifReport(report: AuditReport): string {
-  // Collect unique rules from findings
-  const rulesMap = new Map<string, { id: string; name: string; description: string; defaultLevel: string }>();
+/** Anchor in the README rule catalog, e.g. https://github.com/CodeJairo/guardrail-api#st-001 */
+export function ruleHelpUri(ruleId: string): string {
+  return `${TOOL_INFORMATION_URI}#${ruleId.toLowerCase()}`;
+}
 
+let cachedVersion: string | undefined;
+function getToolVersion(): string {
+  if (cachedVersion === undefined) {
+    let version = '0.0.0';
+    try {
+      // Resolves to the package root from both src/reporter and dist/reporter.
+      const pkg = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+      if (typeof pkg.version === 'string') version = pkg.version;
+    } catch {
+      // Keep the fallback version.
+    }
+    cachedVersion = version;
+  }
+  return cachedVersion;
+}
+
+/**
+ * Builds the artifact location. Local files become repo-relative URIs against
+ * %SRCROOT%; remote specs (and files outside srcRoot) keep an absolute URI.
+ */
+function toArtifactLocation(specSource: string, srcRoot: string): { uri: string; uriBaseId?: string } {
+  if (/^https?:\/\//i.test(specSource)) {
+    return { uri: specSource };
+  }
+  const absolute = path.resolve(srcRoot, specSource);
+  const relative = path.relative(srcRoot, absolute);
+  if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
+    return { uri: pathToFileURL(absolute).href };
+  }
+  return { uri: relative.split(path.sep).map(encodeURIComponent).join('/'), uriBaseId: SRCROOT };
+}
+
+function toSarifRuleName(text: string): string {
+  return text
+    .split(/[^a-zA-Z0-9]+/)
+    .filter(Boolean)
+    .map((w) => w[0].toUpperCase() + w.slice(1))
+    .join('');
+}
+
+export function generateSarifReport(report: AuditReport, options: SarifOptions = {}): string {
+  const srcRoot = path.resolve(options.srcRoot ?? process.cwd());
+  const artifactLocation = toArtifactLocation(report.specSource, srcRoot);
+
+  // One rule descriptor per ruleId. The security-severity is the highest of the
+  // rule's default severity and every severity observed in this run.
+  const ruleSeverity = new Map<string, Severity>();
+  const ruleFirstFinding = new Map<string, Finding>();
   for (const finding of report.findings) {
-    if (!rulesMap.has(finding.ruleId)) {
-      rulesMap.set(finding.ruleId, {
-        id: finding.ruleId,
-        name: finding.title.replace(/[^a-zA-Z0-9]/g, ''),
-        description: finding.title,
-        defaultLevel: severityToSarifLevel(finding.severity),
-      });
+    if (!ruleFirstFinding.has(finding.ruleId)) {
+      ruleFirstFinding.set(finding.ruleId, finding);
+      const def = findRuleById(finding.ruleId);
+      ruleSeverity.set(finding.ruleId, def?.defaultSeverity ?? finding.severity);
+    }
+    const current = ruleSeverity.get(finding.ruleId)!;
+    if (SEVERITY_LEVELS[finding.severity] > SEVERITY_LEVELS[current]) {
+      ruleSeverity.set(finding.ruleId, finding.severity);
     }
   }
 
-  const sarifRules = Array.from(rulesMap.values()).map((r) => ({
-    id: r.id,
-    name: r.name,
-    shortDescription: {
-      text: r.description,
-    },
-    defaultConfiguration: {
-      level: r.defaultLevel,
-    },
-  }));
+  const ruleIds = Array.from(ruleFirstFinding.keys());
+  const ruleIndex = new Map(ruleIds.map((id, i) => [id, i]));
+
+  const sarifRules = ruleIds.map((id) => {
+    const first = ruleFirstFinding.get(id)!;
+    const def = findRuleById(id);
+    const severity = ruleSeverity.get(id)!;
+    const meta = RULE_METADATA[id];
+    const tags = ['security', first.category === 'static' ? 'sast' : 'dast', 'openapi'];
+    if (meta?.cwe) tags.push(`external/cwe/cwe-${meta.cwe}`);
+
+    return {
+      id,
+      name: toSarifRuleName(def?.name ?? first.title),
+      shortDescription: { text: def?.name ?? first.title },
+      fullDescription: { text: def?.description ?? first.title },
+      helpUri: ruleHelpUri(id),
+      help: {
+        text: `${def?.description ?? first.title}. See ${ruleHelpUri(id)}`,
+      },
+      defaultConfiguration: { level: severityToSarifLevel(severity) },
+      properties: {
+        'security-severity': SECURITY_SEVERITY_SCORES[severity],
+        tags,
+        precision: meta?.precision ?? 'medium',
+      },
+    };
+  });
 
   const results = report.findings.map((finding: Finding) => {
-    const loc = finding.path ? `${finding.method ? finding.method + ' ' : ''}${finding.path}` : 'root';
+    const logicalName = finding.path ? `${finding.method ? finding.method + ' ' : ''}${finding.path}` : 'root';
+    const physicalLocation: Record<string, unknown> = { artifactLocation };
+    if (finding.location) {
+      physicalLocation.region = {
+        startLine: finding.location.line,
+        startColumn: finding.location.column,
+      };
+    }
+
     return {
       ruleId: finding.ruleId,
+      ruleIndex: ruleIndex.get(finding.ruleId)!,
       level: severityToSarifLevel(finding.severity),
       message: {
         text: `[${finding.severity}] ${finding.title}: ${finding.message} Remediation: ${finding.remediation}`,
       },
       locations: [
         {
-          physicalLocation: {
-            artifactLocation: {
-              uri: report.specSource,
-            },
-          },
-          logicalLocations: [
-            {
-              name: loc,
-              kind: 'endpoint',
-            },
-          ],
+          physicalLocation,
+          logicalLocations: [{ name: logicalName, kind: 'endpoint' }],
         },
       ],
+      partialFingerprints: {
+        [FINGERPRINT_KEY]: fingerprintFinding(finding),
+      },
       properties: {
         category: finding.category,
         severity: finding.severity,
@@ -74,29 +187,39 @@ export function generateSarifReport(report: AuditReport): string {
     };
   });
 
-  const sarifObject = {
-    $schema: 'https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json',
-    version: '2.1.0',
-    runs: [
+  const toolVersion = getToolVersion();
+  const run: Record<string, unknown> = {
+    tool: {
+      driver: {
+        name: 'guardrail-api',
+        version: toolVersion,
+        semanticVersion: toolVersion,
+        informationUri: TOOL_INFORMATION_URI,
+        rules: sarifRules,
+      },
+    },
+    invocations: [
       {
-        tool: {
-          driver: {
-            name: 'guardrail-api',
-            version: '1.0.0',
-            informationUri: 'https://github.com/codejairo/api-security-cli',
-            rules: sarifRules,
-          },
-        },
-        invocations: [
-          {
-            executionSuccessful: true,
-            startTimeUtc: report.startTime,
-            endTimeUtc: report.endTime,
-          },
-        ],
-        results,
+        executionSuccessful: true,
+        startTimeUtc: report.startTime,
+        endTimeUtc: report.endTime,
       },
     ],
+    results,
+  };
+
+  if (artifactLocation.uriBaseId) {
+    // originalUriBaseIds URIs must be absolute and end with a slash.
+    const rootUri = pathToFileURL(srcRoot).href;
+    run.originalUriBaseIds = {
+      [SRCROOT]: { uri: rootUri.endsWith('/') ? rootUri : `${rootUri}/` },
+    };
+  }
+
+  const sarifObject = {
+    $schema: SARIF_SCHEMA_URI,
+    version: '2.1.0',
+    runs: [run],
   };
 
   return JSON.stringify(sarifObject, null, 2);
