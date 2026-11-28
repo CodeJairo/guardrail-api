@@ -1,0 +1,586 @@
+{
+  "specTitle": "VAmPI",
+  "specVersion": "3.0",
+  "specSource": "benchmark/vampi/openapi3.yml",
+  "targetUrl": "http://127.0.0.1:5055",
+  "startTime": "2026-11-28T16:59:13.924Z",
+  "endTime": "2026-11-28T16:59:14.078Z",
+  "durationMs": 154,
+  "totalOperations": 14,
+  "findings": [
+    {
+      "ruleId": "ST-001",
+      "title": "Operation Missing Authentication Requirement",
+      "severity": "HIGH",
+      "category": "static",
+      "path": "/createdb",
+      "method": "GET",
+      "message": "Operation GET /createdb is publicly accessible without any security requirement declared.",
+      "remediation": "Configure the 'security' property for operation GET /createdb or declare global security at the root of the specification.",
+      "details": {
+        "operationId": "api_views.main.populate_db",
+        "summary": "Creates and populates the database with dummy data"
+      },
+      "location": {
+        "line": 17,
+        "column": 5
+      }
+    },
+    {
+      "ruleId": "ST-001",
+      "title": "Operation Missing Authentication Requirement",
+      "severity": "HIGH",
+      "category": "static",
+      "path": "/",
+      "method": "GET",
+      "message": "Operation GET / is publicly accessible without any security requirement declared.",
+      "remediation": "Configure the 'security' property for operation GET / or declare global security at the root of the specification.",
+      "details": {
+        "operationId": "api_views.main.basic",
+        "summary": "VAmPI home"
+      },
+      "location": {
+        "line": 35,
+        "column": 5
+      }
+    },
+    {
+      "ruleId": "ST-001",
+      "title": "Operation Missing Authentication Requirement",
+      "severity": "HIGH",
+      "category": "static",
+      "path": "/users/v1",
+      "method": "GET",
+      "message": "Operation GET /users/v1 is publicly accessible without any security requirement declared.",
+      "remediation": "Configure the 'security' property for operation GET /users/v1 or declare global security at the root of the specification.",
+      "details": {
+        "operationId": "api_views.users.get_all_users",
+        "summary": "Retrieves all users"
+      },
+      "location": {
+        "line": 63,
+        "column": 5
+      }
+    },
+    {
+      "ruleId": "ST-001",
+      "title": "Operation Missing Authentication Requirement",
+      "severity": "HIGH",
+      "category": "static",
+      "path": "/users/v1/_debug",
+      "method": "GET",
+      "message": "Operation GET /users/v1/_debug is publicly accessible without any security requirement declared.",
+      "remediation": "Configure the 'security' property for operation GET /users/v1/_debug or declare global security at the root of the specification.",
+      "details": {
+        "operationId": "api_views.users.debug",
+        "summary": "Retrieves all details for all users"
+      },
+      "location": {
+        "line": 89,
+        "column": 5
+      }
+    },
+    {
+      "ruleId": "ST-001",
+      "title": "Operation Missing Authentication Requirement",
+      "severity": "HIGH",
+      "category": "static",
+      "path": "/users/v1/register",
+      "method": "POST",
+      "message": "Operation POST /users/v1/register is publicly accessible without any security requirement declared.",
+      "remediation": "Configure the 'security' property for operation POST /users/v1/register or declare global security at the root of the specification.",
+      "details": {
+        "operationId": "api_views.users.register_user",
+        "summary": "Register new user"
+      },
+      "location": {
+        "line": 121,
+        "column": 5
+      }
+    },
+    {
+      "ruleId": "ST-001",
+      "title": "Operation Missing Authentication Requirement",
+      "severity": "HIGH",
+      "category": "static",
+      "path": "/users/v1/login",
+      "method": "POST",
+      "message": "Operation POST /users/v1/login is publicly accessible without any security requirement declared.",
+      "remediation": "Configure the 'security' property for operation POST /users/v1/login or declare global security at the root of the specification.",
+      "details": {
+        "operationId": "api_views.users.login_user",
+        "summary": "Login to VAmPI"
+      },
+      "location": {
+        "line": 163,
+        "column": 5
+      }
+    },
+    {
+      "ruleId": "ST-001",
+      "title": "Operation Missing Authentication Requirement",
+      "severity": "HIGH",
+      "category": "static",
+      "path": "/users/v1/{username}",
+      "method": "GET",
+      "message": "Operation GET /users/v1/{username} is publicly accessible without any security requirement declared.",
+      "remediation": "Configure the 'security' property for operation GET /users/v1/{username} or declare global security at the root of the specification.",
+      "details": {
+        "operationId": "api_views.users.get_by_username",
+        "summary": "Retrieves user by username"
+      },
+      "location": {
+        "line": 264,
+        "column": 5
+      }
+    },
+    {
+      "ruleId": "ST-001",
+      "title": "Operation Missing Authentication Requirement",
+      "severity": "HIGH",
+      "category": "static",
+      "path": "/books/v1",
+      "method": "GET",
+      "message": "Operation GET /books/v1 is publicly accessible without any security requirement declared.",
+      "remediation": "Configure the 'security' property for operation GET /books/v1 or declare global security at the root of the specification.",
+      "details": {
+        "operationId": "api_views.books.get_all_books",
+        "summary": "Retrieves all books"
+      },
+      "location": {
+        "line": 487,
+        "column": 5
+      }
+    },
+    {
+      "ruleId": "ST-002",
+      "title": "Unbounded Input Parameters in Operation",
+      "severity": "LOW",
+      "category": "static",
+      "path": "/users/v1/register",
+      "method": "POST",
+      "message": "POST /users/v1/register accepts 3 input(s) without length/format or numeric bound constraints: 'body.username', 'body.password', 'body.email'.",
+      "remediation": "Add 'maxLength', 'pattern', 'enum' or 'format' to string inputs and 'minimum'/'maximum' to numeric inputs to reject oversized payloads, injection strings and out-of-range values early.",
+      "details": {
+        "count": 3,
+        "inputs": [
+          {
+            "name": "body.username",
+            "in": "body",
+            "type": "string"
+          },
+          {
+            "name": "body.password",
+            "in": "body",
+            "type": "string"
+          },
+          {
+            "name": "body.email",
+            "in": "body",
+            "type": "string"
+          }
+        ],
+        "truncated": false
+      },
+      "location": {
+        "line": 121,
+        "column": 5
+      }
+    },
+    {
+      "ruleId": "ST-002",
+      "title": "Unbounded Input Parameters in Operation",
+      "severity": "LOW",
+      "category": "static",
+      "path": "/users/v1/login",
+      "method": "POST",
+      "message": "POST /users/v1/login accepts 2 input(s) without length/format or numeric bound constraints: 'body.username', 'body.password'.",
+      "remediation": "Add 'maxLength', 'pattern', 'enum' or 'format' to string inputs and 'minimum'/'maximum' to numeric inputs to reject oversized payloads, injection strings and out-of-range values early.",
+      "details": {
+        "count": 2,
+        "inputs": [
+          {
+            "name": "body.username",
+            "in": "body",
+            "type": "string"
+          },
+          {
+            "name": "body.password",
+            "in": "body",
+            "type": "string"
+          }
+        ],
+        "truncated": false
+      },
+      "location": {
+        "line": 163,
+        "column": 5
+      }
+    },
+    {
+      "ruleId": "ST-002",
+      "title": "Unbounded Input Parameters in Operation",
+      "severity": "LOW",
+      "category": "static",
+      "path": "/users/v1/{username}",
+      "method": "GET",
+      "message": "GET /users/v1/{username} accepts 1 input(s) without length/format or numeric bound constraints: 'username'.",
+      "remediation": "Add 'maxLength', 'pattern', 'enum' or 'format' to string inputs and 'minimum'/'maximum' to numeric inputs to reject oversized payloads, injection strings and out-of-range values early.",
+      "details": {
+        "count": 1,
+        "inputs": [
+          {
+            "name": "username",
+            "in": "path",
+            "type": "string"
+          }
+        ],
+        "truncated": false
+      },
+      "location": {
+        "line": 264,
+        "column": 5
+      }
+    },
+    {
+      "ruleId": "ST-002",
+      "title": "Unbounded Input Parameters in Operation",
+      "severity": "LOW",
+      "category": "static",
+      "path": "/users/v1/{username}",
+      "method": "DELETE",
+      "message": "DELETE /users/v1/{username} accepts 1 input(s) without length/format or numeric bound constraints: 'username'.",
+      "remediation": "Add 'maxLength', 'pattern', 'enum' or 'format' to string inputs and 'minimum'/'maximum' to numeric inputs to reject oversized payloads, injection strings and out-of-range values early.",
+      "details": {
+        "count": 1,
+        "inputs": [
+          {
+            "name": "username",
+            "in": "path",
+            "type": "string"
+          }
+        ],
+        "truncated": false
+      },
+      "location": {
+        "line": 307,
+        "column": 5
+      }
+    },
+    {
+      "ruleId": "ST-002",
+      "title": "Unbounded Input Parameters in Operation",
+      "severity": "LOW",
+      "category": "static",
+      "path": "/users/v1/{username}/email",
+      "method": "PUT",
+      "message": "PUT /users/v1/{username}/email accepts 2 input(s) without length/format or numeric bound constraints: 'username', 'body.email'.",
+      "remediation": "Add 'maxLength', 'pattern', 'enum' or 'format' to string inputs and 'minimum'/'maximum' to numeric inputs to reject oversized payloads, injection strings and out-of-range values early.",
+      "details": {
+        "count": 2,
+        "inputs": [
+          {
+            "name": "username",
+            "in": "path",
+            "type": "string"
+          },
+          {
+            "name": "body.email",
+            "in": "body",
+            "type": "string"
+          }
+        ],
+        "truncated": false
+      },
+      "location": {
+        "line": 367,
+        "column": 5
+      }
+    },
+    {
+      "ruleId": "ST-002",
+      "title": "Unbounded Input Parameters in Operation",
+      "severity": "LOW",
+      "category": "static",
+      "path": "/users/v1/{username}/password",
+      "method": "PUT",
+      "message": "PUT /users/v1/{username}/password accepts 2 input(s) without length/format or numeric bound constraints: 'username', 'body.password'.",
+      "remediation": "Add 'maxLength', 'pattern', 'enum' or 'format' to string inputs and 'minimum'/'maximum' to numeric inputs to reject oversized payloads, injection strings and out-of-range values early.",
+      "details": {
+        "count": 2,
+        "inputs": [
+          {
+            "name": "username",
+            "in": "path",
+            "type": "string"
+          },
+          {
+            "name": "body.password",
+            "in": "body",
+            "type": "string"
+          }
+        ],
+        "truncated": false
+      },
+      "location": {
+        "line": 427,
+        "column": 5
+      }
+    },
+    {
+      "ruleId": "ST-002",
+      "title": "Unbounded Input Parameters in Operation",
+      "severity": "LOW",
+      "category": "static",
+      "path": "/books/v1",
+      "method": "POST",
+      "message": "POST /books/v1 accepts 2 input(s) without length/format or numeric bound constraints: 'body.book_title', 'body.secret'.",
+      "remediation": "Add 'maxLength', 'pattern', 'enum' or 'format' to string inputs and 'minimum'/'maximum' to numeric inputs to reject oversized payloads, injection strings and out-of-range values early.",
+      "details": {
+        "count": 2,
+        "inputs": [
+          {
+            "name": "body.book_title",
+            "in": "body",
+            "type": "string"
+          },
+          {
+            "name": "body.secret",
+            "in": "body",
+            "type": "string"
+          }
+        ],
+        "truncated": false
+      },
+      "location": {
+        "line": 518,
+        "column": 5
+      }
+    },
+    {
+      "ruleId": "ST-002",
+      "title": "Unbounded Input Parameters in Operation",
+      "severity": "LOW",
+      "category": "static",
+      "path": "/books/v1/{book_title}",
+      "method": "GET",
+      "message": "GET /books/v1/{book_title} accepts 1 input(s) without length/format or numeric bound constraints: 'book_title'.",
+      "remediation": "Add 'maxLength', 'pattern', 'enum' or 'format' to string inputs and 'minimum'/'maximum' to numeric inputs to reject oversized payloads, injection strings and out-of-range values early.",
+      "details": {
+        "count": 1,
+        "inputs": [
+          {
+            "name": "book_title",
+            "in": "path",
+            "type": "string"
+          }
+        ],
+        "truncated": false
+      },
+      "location": {
+        "line": 586,
+        "column": 5
+      }
+    },
+    {
+      "ruleId": "ST-003",
+      "title": "Sensitive Endpoint Exposed Without Security Constraints",
+      "severity": "HIGH",
+      "category": "static",
+      "path": "/users/v1",
+      "method": "GET",
+      "message": "Endpoint GET /users/v1 handles sensitive resources (matches keyword 'users') but has no authentication or authorization constraints declared.",
+      "remediation": "Protect GET /users/v1 with strong authentication and role-based access control (RBAC).",
+      "details": {
+        "keyword": "users"
+      },
+      "location": {
+        "line": 63,
+        "column": 5
+      }
+    },
+    {
+      "ruleId": "ST-003",
+      "title": "Sensitive Endpoint Exposed Without Security Constraints",
+      "severity": "HIGH",
+      "category": "static",
+      "path": "/users/v1/_debug",
+      "method": "GET",
+      "message": "Endpoint GET /users/v1/_debug handles sensitive resources (matches keyword 'users') but has no authentication or authorization constraints declared.",
+      "remediation": "Protect GET /users/v1/_debug with strong authentication and role-based access control (RBAC).",
+      "details": {
+        "keyword": "users"
+      },
+      "location": {
+        "line": 89,
+        "column": 5
+      }
+    },
+    {
+      "ruleId": "ST-003",
+      "title": "Sensitive Endpoint Exposed Without Security Constraints",
+      "severity": "HIGH",
+      "category": "static",
+      "path": "/users/v1/{username}",
+      "method": "GET",
+      "message": "Endpoint GET /users/v1/{username} handles sensitive resources (matches keyword 'users') but has no authentication or authorization constraints declared.",
+      "remediation": "Protect GET /users/v1/{username} with strong authentication and role-based access control (RBAC).",
+      "details": {
+        "keyword": "users"
+      },
+      "location": {
+        "line": 264,
+        "column": 5
+      }
+    },
+    {
+      "ruleId": "DY-002",
+      "title": "Missing or Invalid X-Content-Type-Options Header",
+      "severity": "MEDIUM",
+      "category": "dynamic",
+      "path": "/createdb",
+      "message": "The response is missing 'X-Content-Type-Options: nosniff'. Browsers may attempt MIME-sniffing, leading to XSS vulnerabilities.",
+      "remediation": "Set 'X-Content-Type-Options: nosniff' header on all HTTP responses.",
+      "reproduction": "curl -i -X GET \"http://127.0.0.1:5055/createdb\"",
+      "location": {
+        "line": 16,
+        "column": 3
+      }
+    },
+    {
+      "ruleId": "DY-002",
+      "title": "Missing Strict-Transport-Security (HSTS) Header",
+      "severity": "HIGH",
+      "category": "dynamic",
+      "path": "/createdb",
+      "message": "The response is missing 'Strict-Transport-Security'. Connections can be downgraded to unencrypted HTTP via MITM attacks.",
+      "remediation": "Add 'Strict-Transport-Security: max-age=31536000; includeSubDomains' header to enforce HTTPS.",
+      "reproduction": "curl -i -X GET \"http://127.0.0.1:5055/createdb\"",
+      "location": {
+        "line": 16,
+        "column": 3
+      }
+    },
+    {
+      "ruleId": "DY-002",
+      "title": "Missing Clickjacking Protection (X-Frame-Options / CSP frame-ancestors)",
+      "severity": "MEDIUM",
+      "category": "dynamic",
+      "path": "/createdb",
+      "message": "Neither 'X-Frame-Options' nor 'Content-Security-Policy: frame-ancestors' are present, making the application vulnerable to clickjacking/UI redressing.",
+      "remediation": "Set 'X-Frame-Options: DENY' or 'Content-Security-Policy: frame-ancestors 'none''.",
+      "location": {
+        "line": 16,
+        "column": 3
+      }
+    },
+    {
+      "ruleId": "DY-002",
+      "title": "Missing Content-Security-Policy Header",
+      "severity": "LOW",
+      "category": "dynamic",
+      "path": "/createdb",
+      "message": "Response is missing 'Content-Security-Policy' (CSP) header, which provides defense-in-depth against content injection and XSS.",
+      "remediation": "Configure a strict 'Content-Security-Policy' header tailored for your API responses.",
+      "location": {
+        "line": 16,
+        "column": 3
+      }
+    },
+    {
+      "ruleId": "DY-002",
+      "title": "Verbose Server Version Banner Disclosure",
+      "severity": "LOW",
+      "category": "dynamic",
+      "path": "/createdb",
+      "message": "The server exposes detailed software version information via 'Server: Werkzeug/2.2.3 Python/3.11.15', aiding attacker fingerprinting.",
+      "remediation": "Configure the server banner to generic output or suppress the 'Server' header entirely.",
+      "details": {
+        "Server": "Werkzeug/2.2.3 Python/3.11.15"
+      },
+      "location": {
+        "line": 16,
+        "column": 3
+      }
+    },
+    {
+      "ruleId": "DY-004",
+      "title": "Unhandled 500 Server Error on Invalid Path Parameter",
+      "severity": "HIGH",
+      "category": "dynamic",
+      "path": "/users/v1/{username}",
+      "method": "GET",
+      "message": "Sending invalid input 'fuzz'\"<script>test' for parameter 'username' triggered HTTP 500 Internal Server Error instead of a controlled 400 Bad Request / 422 Unprocessable Entity.",
+      "remediation": "Implement input validation middleware on route '/users/v1/{username}' to reject malformed parameters with HTTP 400 Bad Request.",
+      "reproduction": "curl -i -X GET \"http://127.0.0.1:5055/users/v1/fuzz'%22%3Cscript%3Etest\"",
+      "details": {
+        "parameter": "username",
+        "value": "fuzz'\"<script>test",
+        "statusCode": 500
+      },
+      "location": {
+        "line": 271,
+        "column": 11
+      }
+    },
+    {
+      "ruleId": "DY-004",
+      "title": "Unhandled 500 Server Error on Invalid Path Parameter",
+      "severity": "HIGH",
+      "category": "dynamic",
+      "path": "/users/v1/{username}",
+      "method": "DELETE",
+      "message": "Sending invalid input 'fuzz'\"<script>test' for parameter 'username' triggered HTTP 500 Internal Server Error instead of a controlled 400 Bad Request / 422 Unprocessable Entity.",
+      "remediation": "Implement input validation middleware on route '/users/v1/{username}' to reject malformed parameters with HTTP 400 Bad Request.",
+      "reproduction": "curl -i -X DELETE \"http://127.0.0.1:5055/users/v1/fuzz'%22%3Cscript%3Etest\"",
+      "details": {
+        "parameter": "username",
+        "value": "fuzz'\"<script>test",
+        "statusCode": 500
+      },
+      "location": {
+        "line": 316,
+        "column": 11
+      }
+    }
+  ],
+  "summary": {
+    "critical": 0,
+    "high": 14,
+    "medium": 2,
+    "low": 10,
+    "info": 0,
+    "total": 26
+  },
+  "dynamicScope": {
+    "mode": "destructive",
+    "skippedOperations": []
+  },
+  "suppressed": {
+    "total": 0,
+    "byReason": {
+      "configRule": 0,
+      "configEndpoint": 0,
+      "inline": 0,
+      "baseline": 0
+    }
+  },
+  "coverage": {
+    "requests": {
+      "sent": 19,
+      "responded": 19,
+      "networkErrors": 0,
+      "timeouts": 0,
+      "statusCodes": {
+        "200": 3,
+        "400": 7,
+        "401": 6,
+        "404": 1,
+        "500": 2
+      }
+    },
+    "targetReachable": true,
+    "inconclusive": []
+  },
+  "errors": []
+}

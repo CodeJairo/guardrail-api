@@ -356,6 +356,12 @@ The CLI itself is available as `guardrail-api/cli` (`createCli`, `runCli`). Impo
 
 ---
 
+## Benchmark
+
+A reproducible run against [VAmPI](https://github.com/erev0s/VAmPI), a deliberately vulnerable API (pinned image, both safe and destructive modes): of its **9 documented vulnerabilities, 1 is detected by a live probe** (SQL injection, through the `500` it causes), **1 is flagged from the contract** (the unauthenticated debug endpoint) and **7 are not detected** (BOLA, unauthorized password change, mass assignment, enumeration, ReDoS, rate limiting, weak JWT key). The full table, the false positives found and the command to reproduce it are in [benchmark/README.md](benchmark/README.md).
+
+---
+
 ## Limitations
 
 Guardrail API is a fast first line of defense, not a replacement for a full DAST scanner (such as OWASP ZAP or Burp Suite) or a penetration test.

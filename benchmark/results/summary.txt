@@ -1,0 +1,63 @@
+
+### vampi-safe (exit code 1)
+operations: 14  findings: 25 (critical 0, high 13, medium 2, low 10, info 0)
+dynamic mode: safe  skipped operations: 6
+requests: sent 7, responded 7, network errors 0, timeouts 0, status codes {"200":3,"401":2,"404":1,"500":1}, inconclusive 0
+by rule: ST-001=8 ST-002=8 ST-003=3 DY-002=5 DY-004=1
+  ST-001 HIGH     GET /createdb                          Operation Missing Authentication Requirement
+  ST-001 HIGH     GET /                                  Operation Missing Authentication Requirement
+  ST-001 HIGH     GET /users/v1                          Operation Missing Authentication Requirement
+  ST-001 HIGH     GET /users/v1/_debug                   Operation Missing Authentication Requirement
+  ST-001 HIGH     POST /users/v1/register                Operation Missing Authentication Requirement
+  ST-001 HIGH     POST /users/v1/login                   Operation Missing Authentication Requirement
+  ST-001 HIGH     GET /users/v1/{username}               Operation Missing Authentication Requirement
+  ST-001 HIGH     GET /books/v1                          Operation Missing Authentication Requirement
+  ST-002 LOW      POST /users/v1/register                Unbounded Input Parameters in Operation
+  ST-002 LOW      POST /users/v1/login                   Unbounded Input Parameters in Operation
+  ST-002 LOW      GET /users/v1/{username}               Unbounded Input Parameters in Operation
+  ST-002 LOW      DELETE /users/v1/{username}            Unbounded Input Parameters in Operation
+  ST-002 LOW      PUT /users/v1/{username}/email         Unbounded Input Parameters in Operation
+  ST-002 LOW      PUT /users/v1/{username}/password      Unbounded Input Parameters in Operation
+  ST-002 LOW      POST /books/v1                         Unbounded Input Parameters in Operation
+  ST-002 LOW      GET /books/v1/{book_title}             Unbounded Input Parameters in Operation
+  ST-003 HIGH     GET /users/v1                          Sensitive Endpoint Exposed Without Security Constraints
+  ST-003 HIGH     GET /users/v1/_debug                   Sensitive Endpoint Exposed Without Security Constraints
+  ST-003 HIGH     GET /users/v1/{username}               Sensitive Endpoint Exposed Without Security Constraints
+  DY-002 MEDIUM   (any) /createdb                        Missing or Invalid X-Content-Type-Options Header
+  DY-002 HIGH     (any) /createdb                        Missing Strict-Transport-Security (HSTS) Header
+  DY-002 MEDIUM   (any) /createdb                        Missing Clickjacking Protection (X-Frame-Options / CSP frame-ancestors)
+  DY-002 LOW      (any) /createdb                        Missing Content-Security-Policy Header
+  DY-002 LOW      (any) /createdb                        Verbose Server Version Banner Disclosure
+  DY-004 HIGH     GET /users/v1/{username}               Unhandled 500 Server Error on Invalid Path Parameter
+
+### vampi-destructive (exit code 1)
+operations: 14  findings: 26 (critical 0, high 14, medium 2, low 10, info 0)
+dynamic mode: destructive  skipped operations: 0
+requests: sent 19, responded 19, network errors 0, timeouts 0, status codes {"200":3,"400":7,"401":6,"404":1,"500":2}, inconclusive 0
+by rule: ST-001=8 ST-002=8 ST-003=3 DY-002=5 DY-004=2
+  ST-001 HIGH     GET /createdb                          Operation Missing Authentication Requirement
+  ST-001 HIGH     GET /                                  Operation Missing Authentication Requirement
+  ST-001 HIGH     GET /users/v1                          Operation Missing Authentication Requirement
+  ST-001 HIGH     GET /users/v1/_debug                   Operation Missing Authentication Requirement
+  ST-001 HIGH     POST /users/v1/register                Operation Missing Authentication Requirement
+  ST-001 HIGH     POST /users/v1/login                   Operation Missing Authentication Requirement
+  ST-001 HIGH     GET /users/v1/{username}               Operation Missing Authentication Requirement
+  ST-001 HIGH     GET /books/v1                          Operation Missing Authentication Requirement
+  ST-002 LOW      POST /users/v1/register                Unbounded Input Parameters in Operation
+  ST-002 LOW      POST /users/v1/login                   Unbounded Input Parameters in Operation
+  ST-002 LOW      GET /users/v1/{username}               Unbounded Input Parameters in Operation
+  ST-002 LOW      DELETE /users/v1/{username}            Unbounded Input Parameters in Operation
+  ST-002 LOW      PUT /users/v1/{username}/email         Unbounded Input Parameters in Operation
+  ST-002 LOW      PUT /users/v1/{username}/password      Unbounded Input Parameters in Operation
+  ST-002 LOW      POST /books/v1                         Unbounded Input Parameters in Operation
+  ST-002 LOW      GET /books/v1/{book_title}             Unbounded Input Parameters in Operation
+  ST-003 HIGH     GET /users/v1                          Sensitive Endpoint Exposed Without Security Constraints
+  ST-003 HIGH     GET /users/v1/_debug                   Sensitive Endpoint Exposed Without Security Constraints
+  ST-003 HIGH     GET /users/v1/{username}               Sensitive Endpoint Exposed Without Security Constraints
+  DY-002 MEDIUM   (any) /createdb                        Missing or Invalid X-Content-Type-Options Header
+  DY-002 HIGH     (any) /createdb                        Missing Strict-Transport-Security (HSTS) Header
+  DY-002 MEDIUM   (any) /createdb                        Missing Clickjacking Protection (X-Frame-Options / CSP frame-ancestors)
+  DY-002 LOW      (any) /createdb                        Missing Content-Security-Policy Header
+  DY-002 LOW      (any) /createdb                        Verbose Server Version Banner Disclosure
+  DY-004 HIGH     GET /users/v1/{username}               Unhandled 500 Server Error on Invalid Path Parameter
+  DY-004 HIGH     DELETE /users/v1/{username}            Unhandled 500 Server Error on Invalid Path Parameter
