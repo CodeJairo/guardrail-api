@@ -88,6 +88,15 @@ export function printConsoleReport(report: AuditReport, failed: boolean, failThr
         );
       }
     }
+    // `?? []`: reports built outside runAudit (or by older versions) may lack these fields
+    const excluded = report.dynamicScope.excludedOperations ?? [];
+    const disabled = report.dynamicScope.disabledRules ?? [];
+    if (excluded.length > 0) {
+      console.log(pc.dim(`                ${excluded.length} operation(s) excluded from probing by ignore.endpoints.`));
+    }
+    if (disabled.length > 0) {
+      console.log(pc.dim(`                Dynamic rule(s) disabled by config or spec: ${disabled.join(', ')}.`));
+    }
   }
   if (report.coverage) {
     console.log(`${pc.bold('Requests:')}       ${formatRequestSummary(report.coverage)}`);

@@ -174,3 +174,50 @@ export function applySuppressions(
 
   return { kept, suppressed };
 }
+
+/**
+ * Whether a dynamic rule is disabled by config (`ignore.rules`, `rules: { ID: "off" }`) or by
+ * a document-level `x-guardrail-ignore`. Disabled rules are not run at all: no request is sent.
+ */
+export function isDynamicRuleDisabled(
+  ruleId: string,
+  spec: NormalizedApiSpec,
+  config?: GuardrailConfig | null
+): boolean {
+  const id = ruleId.toUpperCase();
+  if ((config?.ignore?.rules ?? []).some((r) => r.toUpperCase() === id)) return true;
+  const override = Object.entries(config?.rules ?? {}).find(([key]) => key.toUpperCase() === id)?.[1];
+  if (typeof override === 'string' && override.toLowerCase() === 'off') return true;
+  const root = (spec.raw as any)?.[INLINE_IGNORE_EXTENSION] ?? (spec.dereferenced as any)?.[INLINE_IGNORE_EXTENSION];
+  return inlineIgnores(root, ruleId);
+}
+
+/** Operations matched by `ignore.endpoints`: they are never probed by any dynamic rule. */
+export function isOperationExcludedByConfig(
+  op: { path: string; method: string },
+  config?: GuardrailConfig | null
+): boolean {
+  return (config?.ignore?.endpoints ?? []).some((pattern) =>
+    matchesEndpointPattern(pattern, op.path, op.method.toUpperCase())
+  );
+}
+
+/**
+ * The view of the spec a dynamic rule is allowed to probe. Ignoring an endpoint must also
+ * stop the requests, not just hide the findings: a `GET` that resets a database (it
+ * happens, e.g. VAmPI's `/createdb`) would otherwise still be called in safe mode.
+ * Excludes operations matched by `ignore.endpoints` and operations or path items whose
+ * `x-guardrail-ignore` covers this rule.
+ */
+export function scopeSpecForDynamicRule(
+  spec: NormalizedApiSpec,
+  ruleId: string,
+  config?: GuardrailConfig | null
+): NormalizedApiSpec {
+  const operations = spec.operations.filter((op) => {
+    if (isOperationExcludedByConfig(op, config)) return false;
+    const probe = { ruleId, path: op.path, method: op.method.toUpperCase() } as Finding;
+    return !isInlineSuppressed(probe, spec);
+  });
+  return operations.length === spec.operations.length ? spec : { ...spec, operations };
+}

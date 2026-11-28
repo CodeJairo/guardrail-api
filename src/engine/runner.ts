@@ -5,7 +5,14 @@ import { annotateOwaspCategories, getDynamicRules, getStaticRules } from '../rul
 import type { Finding, InconclusiveOperation, RequestStats, Severity, SkippedRule } from '../rules/types.js';
 import type { GuardrailConfig } from '../config/loader.js';
 import { applyRuleSeverityOverrides } from './severity-overrides.js';
-import { applySuppressions, matchesEndpointPattern, type SuppressionSummary } from './suppression.js';
+import {
+  applySuppressions,
+  isDynamicRuleDisabled,
+  isOperationExcludedByConfig,
+  matchesEndpointPattern,
+  scopeSpecForDynamicRule,
+  type SuppressionSummary,
+} from './suppression.js';
 import { applyBaselineToReport, resolveBaseline, type Baseline, type BaselineReport } from './baseline.js';
 
 export interface AuditOptions {
@@ -63,6 +70,10 @@ export interface DynamicScope {
   mode: 'safe' | 'destructive';
   /** Operations excluded from dynamic probing because of safe mode. */
   skippedOperations: Array<{ method: string; path: string }>;
+  /** Operations matched by `ignore.endpoints`: never probed by any dynamic rule. */
+  excludedOperations: Array<{ method: string; path: string }>;
+  /** Dynamic rules not run because config or the spec disables them. */
+  disabledRules: string[];
 }
 
 export interface AuditSummary {
@@ -166,13 +177,22 @@ export async function runAudit(options: AuditOptions): Promise<AuditReport> {
         : spec.operations
             .filter((op) => !isSafeMethod(op.method))
             .map((op) => ({ method: op.method.toUpperCase(), path: op.path })),
+      excludedOperations: spec.operations
+        .filter((op) => isOperationExcludedByConfig(op, options.config))
+        .map((op) => ({ method: op.method.toUpperCase(), path: op.path })),
+      disabledRules: [],
     };
 
     const dynamicRules = getDynamicRules();
     for (const rule of dynamicRules) {
+      // Disabled rules send no request; ignored endpoints are removed from what the rule sees
+      if (isDynamicRuleDisabled(rule.id, spec, options.config)) {
+        dynamicScope.disabledRules.push(rule.id);
+        continue;
+      }
       try {
         const ruleFindings = await rule.run({
-          spec,
+          spec: scopeSpecForDynamicRule(spec, rule.id, options.config),
           targetUrl,
           client,
           customHeaders: mergedHeaders,

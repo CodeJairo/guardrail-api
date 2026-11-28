@@ -331,9 +331,11 @@ The `$schema` line enables autocompletion and validation in editors such as VS C
 | `pathParams` | object | Real values for path parameters, by name (`{ "userId": "42" }`). |
 | `secondaryHeaders` | object | Credential headers of a second identity for DY-005 (`{ "Authorization": "Bearer <token of user B>" }`). Same as `--auth-b`. |
 | `baseline` | path | Baseline file. Same as `--baseline`. |
-| `ignore.endpoints` | string[] | Endpoints whose findings are ignored. See below. |
-| `ignore.rules` | string[] | Rule IDs ignored in the whole project. |
+| `ignore.endpoints` | string[] | Endpoints whose findings are ignored and that are **never probed** by dynamic rules. See below. |
+| `ignore.rules` | string[] | Rule IDs ignored in the whole project. Ignored dynamic rules send no requests. |
 | `rules` | object | Severity override per rule: a severity, or `off` to drop the rule (`{ "ST-002": "off" }`). |
+
+Ignoring is not just cosmetic: endpoints in `ignore.endpoints`, dynamic rules in `ignore.rules` or set to `off`, and operations whose `x-guardrail-ignore` covers a rule are excluded from the requests themselves, and listed in the report (`dynamicScope.excludedOperations`, `dynamicScope.disabledRules`). Use it for endpoints that must never be called, such as a `GET` that resets data.
 
 **Endpoint patterns** in `ignore.endpoints`:
 

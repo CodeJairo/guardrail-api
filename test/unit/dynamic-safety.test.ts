@@ -155,7 +155,12 @@ describe('Dynamic probing safety', () => {
     });
 
     expect(server.requests.some((r) => r.method === 'DELETE')).toBe(true);
-    expect(report.dynamicScope).toEqual({ mode: 'destructive', skippedOperations: [] });
+    expect(report.dynamicScope).toEqual({
+      mode: 'destructive',
+      skippedOperations: [],
+      excludedOperations: [],
+      disabledRules: [],
+    });
 
     const bypass = report.findings.filter((f) => f.ruleId === 'DY-001');
     expect(bypass.map((f) => `${f.method} ${f.path}`).sort()).toEqual([

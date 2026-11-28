@@ -331,9 +331,11 @@ La línea `$schema` activa el autocompletado y la validación en editores como V
 | `pathParams` | objeto | Valores reales para los parámetros de ruta, por nombre (`{ "userId": "42" }`). |
 | `secondaryHeaders` | objeto | Cabeceras de credenciales de una segunda identidad para DY-005 (`{ "Authorization": "Bearer <token del usuario B>" }`). Equivale a `--auth-b`. |
 | `baseline` | ruta | Archivo del baseline. Equivale a `--baseline`. |
-| `ignore.endpoints` | string[] | Endpoints cuyos hallazgos se ignoran. Ver abajo. |
-| `ignore.rules` | string[] | IDs de reglas ignoradas en todo el proyecto. |
+| `ignore.endpoints` | string[] | Endpoints cuyos hallazgos se ignoran y que las reglas dinámicas **nunca prueban**. Ver abajo. |
+| `ignore.rules` | string[] | IDs de reglas ignoradas en todo el proyecto. Las reglas dinámicas ignoradas no envían peticiones. |
 | `rules` | objeto | Severidad por regla: una severidad, u `off` para descartar la regla (`{ "ST-002": "off" }`). |
+
+Ignorar no es solo ocultar: los endpoints de `ignore.endpoints`, las reglas dinámicas de `ignore.rules` o puestas en `off`, y las operaciones cuyo `x-guardrail-ignore` cubre una regla quedan fuera de las propias peticiones, y se listan en el reporte (`dynamicScope.excludedOperations`, `dynamicScope.disabledRules`). Úsalo para endpoints que nunca deben llamarse, como un `GET` que reinicia datos.
 
 **Patrones de endpoints** en `ignore.endpoints`:
 

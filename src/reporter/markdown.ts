@@ -20,6 +20,14 @@ export function generateMarkdownReport(report: AuditReport): string {
         ? 'destructive (all HTTP methods probed)'
         : `safe (GET/HEAD/OPTIONS only, ${skippedOperations.length} state-changing operation(s) not probed)`;
     lines.push(`**Dynamic Mode:** ${scopeText}  `);
+    const excluded = report.dynamicScope.excludedOperations ?? [];
+    if (excluded.length > 0) {
+      lines.push(`**Excluded From Probing:** ${excluded.map((o) => `\`${o.method} ${o.path}\``).join(', ')} (ignore.endpoints)  `);
+    }
+    const disabled = report.dynamicScope.disabledRules ?? [];
+    if (disabled.length > 0) {
+      lines.push(`**Disabled Dynamic Rules:** ${disabled.join(', ')}  `);
+    }
   }
   lines.push(`**Scan Timestamp:** ${report.startTime}  `);
   lines.push(`**Scan Duration:** ${report.durationMs}ms  `);
