@@ -1,4 +1,3 @@
-import type { AxiosInstance, AxiosResponse } from 'axios';
 import type { OpenAPIV2, OpenAPIV3, OpenAPIV3_1 } from 'openapi-types';
 
 export type Severity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'INFO';
@@ -93,9 +92,13 @@ export interface DynamicRequestConfig {
   method: string;
   url: string;
   headers?: Record<string, string>;
+  /** Appended as a query string; arrays become repeated keys, null/undefined are skipped. */
   params?: Record<string, any>;
+  /** Request body: strings/binary are sent as-is, anything else as JSON. */
   data?: any;
+  /** Optional: reject with `HttpStatusError` when this returns false. By default no status rejects. */
   validateStatus?: (status: number) => boolean;
+  /** Per-request timeout in ms (overrides the client default). */
   timeout?: number;
   /** Strip credential headers (Authorization, Cookie, apiKey headers...) from this request. */
   withoutCredentials?: boolean;
@@ -115,12 +118,29 @@ export interface RequestStats {
   statusCodes: Record<string, number>;
 }
 
+/** HTTP response returned by `DynamicHttpClient.request` (any status code, 3xx included). */
+export interface DynamicResponse<T = any> {
+  status: number;
+  statusText: string;
+  /** Response headers keyed by lower-case name; repeated headers are joined with ', '. */
+  headers: Record<string, string>;
+  /** Parsed JSON when the content-type is JSON and parsing succeeds, otherwise the body text. */
+  data: T;
+  /** Every `Set-Cookie` header value, unjoined (cookie values may contain commas). */
+  setCookies: string[];
+  /** True when the body exceeded the client's size limit and was cut (then `data` is raw text). */
+  bodyTruncated: boolean;
+}
+
 export interface DynamicHttpClient {
-  axios: AxiosInstance;
   baseUrl: string;
   /** Whether state-changing methods (POST/PUT/PATCH/DELETE) may be sent. */
   allowDestructive: boolean;
-  request<T = any>(config: DynamicRequestConfig): Promise<AxiosResponse<T>>;
+  /**
+   * Sends a request relative to `baseUrl`. Resolves for every HTTP status (redirects are
+   * not followed); rejects on network errors/timeouts (see `isNetworkError`).
+   */
+  request<T = any>(config: DynamicRequestConfig): Promise<DynamicResponse<T>>;
   /** Returns a snapshot of the request statistics collected so far. */
   getStats(): RequestStats;
 }
