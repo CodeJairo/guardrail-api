@@ -3,9 +3,9 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { getScannerProblems, type AuditReport } from '../engine/runner.js';
 import { fingerprintFinding } from '../engine/fingerprint.js';
-import { findRuleById } from '../rules/registry.js';
+import { findRuleById, findingOwaspCategories, formatOwaspCategory } from '../rules/registry.js';
 import { SEVERITY_LEVELS } from '../rules/types.js';
-import type { Finding, Severity } from '../rules/types.js';
+import type { Finding, OwaspApiCategory, Severity } from '../rules/types.js';
 
 export const SARIF_SCHEMA_URI =
   'https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json';
@@ -97,6 +97,12 @@ function toArtifactLocation(specSource: string, srcRoot: string): { uri: string;
     return { uri: pathToFileURL(absolute).href };
   }
   return { uri: relative.split(path.sep).map(encodeURIComponent).join('/'), uriBaseId: SRCROOT };
+}
+
+/** SARIF rule tag for an OWASP API Top 10 category: `API2:2023` -> `owasp-api-2023/API2`. */
+export function owaspSarifTag(category: OwaspApiCategory): string {
+  const [id, year] = category.split(':');
+  return `owasp-api-${year}/${id}`;
 }
 
 function toSarifRuleName(text: string): string {
@@ -214,15 +220,19 @@ export function generateSarifReport(report: AuditReport, options: SarifOptions =
     const meta = RULE_METADATA[id];
     const tags = ['security', first.category === 'static' ? 'sast' : 'dast', 'openapi'];
     for (const cwe of [meta?.cwe ?? []].flat()) tags.push(`external/cwe/cwe-${cwe}`);
+    const owasp = findingOwaspCategories(first);
+    tags.push(...owasp.map(owaspSarifTag));
+    const owaspText = owasp.length > 0 ? ` OWASP API Security Top 10 (2023): ${owasp.map(formatOwaspCategory).join('; ')}.` : '';
+    const description = def?.description ?? first.title;
 
     return {
       id,
       name: toSarifRuleName(def?.name ?? first.title),
       shortDescription: { text: def?.name ?? first.title },
-      fullDescription: { text: def?.description ?? first.title },
+      fullDescription: { text: owaspText ? `${description}.${owaspText}` : description },
       helpUri: ruleHelpUri(id),
       help: {
-        text: `${def?.description ?? first.title}. See ${ruleHelpUri(id)}`,
+        text: `${description}.${owaspText} See ${ruleHelpUri(id)}`,
       },
       defaultConfiguration: { level: severityToSarifLevel(severity) },
       properties: {
@@ -263,6 +273,7 @@ export function generateSarifReport(report: AuditReport, options: SarifOptions =
         category: finding.category,
         severity: finding.severity,
         remediation: finding.remediation,
+        owasp: findingOwaspCategories(finding),
         details: finding.details,
       },
     };

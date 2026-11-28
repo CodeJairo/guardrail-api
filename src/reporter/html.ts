@@ -1,4 +1,5 @@
 import type { AuditReport } from '../engine/runner.js';
+import { findingOwaspCategories, formatOwaspCategory } from '../rules/registry.js';
 import type { Severity } from '../rules/types.js';
 
 export function generateHtmlReport(report: AuditReport): string {
@@ -26,12 +27,20 @@ export function generateHtmlReport(report: AuditReport): string {
           ? `<pre class="details-pre"><code>${escapeHtml(JSON.stringify(f.details, null, 2))}</code></pre>`
           : '';
 
+      const owaspHtml = findingOwaspCategories(f)
+        .map(
+          (c) =>
+            `<span class="owasp-badge" title="OWASP API Security Top 10 – ${escapeHtml(formatOwaspCategory(c))}">OWASP ${escapeHtml(c)}</span>`
+        )
+        .join('');
+
       return `
       <div class="finding-card ${badgeClass}">
         <div class="card-header">
           <span class="badge ${badgeClass}">${f.severity}</span>
           <span class="rule-id">[${f.ruleId}]</span>
           <h3 class="card-title">${escapeHtml(f.title)}</h3>
+          ${owaspHtml}
         </div>
         <div class="card-body">
           <div class="meta-row"><strong>Location:</strong> <code>${escapeHtml(loc)}</code></div>
@@ -150,6 +159,16 @@ export function generateHtmlReport(report: AuditReport): string {
     .badge.info { background: var(--info); color: white; }
 
     .rule-id { color: var(--text-muted); font-size: 0.9rem; font-family: monospace; }
+    .owasp-badge {
+      font-size: 0.75rem;
+      font-family: monospace;
+      padding: 0.2rem 0.5rem;
+      border-radius: 4px;
+      border: 1px solid var(--info);
+      color: var(--info);
+      white-space: nowrap;
+    }
+    .card-title + .owasp-badge { margin-left: auto; }
     .card-title { font-size: 1.1rem; }
     .card-body { padding: 1.25rem; }
     .meta-row { margin-bottom: 0.75rem; }

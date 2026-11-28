@@ -52,11 +52,12 @@ Thank you for your interest in contributing to **Guardrail API**! We welcome con
 
 1. Decide whether the rule is **static** (examines the spec) or **dynamic** (probes a live endpoint).
 2. Implement your rule in `src/rules/static/my-rule.ts` or `src/rules/dynamic/my-rule.ts`.
-3. Adhere to the `StaticRule` or `DynamicRule` interface in `src/rules/types.ts`.
+3. Adhere to the `StaticRule` or `DynamicRule` interface in `src/rules/types.ts`, including its `owasp` categories (reports derive each finding's OWASP tags from them).
 4. Register the new rule in [`src/rules/registry.ts`](src/rules/registry.ts).
 5. Add its rule ID to the `rules` and `ignore.rules` enums in [`schema/guardrailrc.schema.json`](schema/guardrailrc.schema.json) (a test enforces this).
 6. Add its CWE and precision to `RULE_METADATA` in [`src/reporter/sarif.ts`](src/reporter/sarif.ts).
 7. Document it in the rule tables of both [`README.md`](README.md) and [`README.es.md`](README.es.md), with an `<a id="xx-00n">` anchor (SARIF `helpUri` links to it).
+   Update the "OWASP API Top 10 coverage" table in both READMEs.
 8. Add unit and integration tests under `test/unit/`.
 
 ---

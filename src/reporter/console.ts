@@ -2,6 +2,7 @@ import pc from 'picocolors';
 import Table from 'cli-table3';
 import { getScannerProblems, type AuditReport } from '../engine/runner.js';
 import { buildCoverageWarnings, formatRequestSummary } from './coverage.js';
+import { findingOwaspCategories } from '../rules/registry.js';
 import type { Finding, Severity } from '../rules/types.js';
 
 export function formatSeverityBadge(severity: Severity): string {
@@ -161,7 +162,9 @@ export function printConsoleReport(report: AuditReport, failed: boolean, failThr
         ? `${endpoint} ${pc.dim(`(line ${finding.location.line}, col ${finding.location.column})`)}`
         : endpoint;
       
-      console.log(`${badge} [${pc.dim(finding.ruleId)}] ${pc.bold(finding.title)}`);
+      const owasp = findingOwaspCategories(finding);
+      const owaspTag = owasp.length > 0 ? ` ${pc.magenta(`OWASP ${owasp.join(', ')}`)}` : '';
+      console.log(`${badge} [${pc.dim(finding.ruleId)}] ${pc.bold(finding.title)}${owaspTag}`);
       console.log(`   ${pc.dim('Location:')}     ${loc}`);
       console.log(`   ${pc.dim('Category:')}     ${finding.category}`);
       console.log(`   ${pc.dim('Description:')}  ${finding.message}`);

@@ -240,6 +240,23 @@ npx guardrail-api audit --spec ./openapi.yaml --static-only --baseline .guardrai
 
 Severity varies per finding; the table shows each rule's default.
 
+### OWASP API Top 10 coverage
+
+Every finding carries its rule's [OWASP API Security Top 10 (2023)](https://owasp.org/API-Security/editions/2023/en/0x11-t10/) categories: `owasp` in JSON and in SARIF result properties, `owasp-api-2023/APIn` tags on SARIF rules, an `OWASP APIn:2023` tag in the console, Markdown and HTML reports.
+
+| Category | Rules | Coverage |
+| :--- | :--- | :--- |
+| API1:2023 Broken Object Level Authorization | — | Not covered yet (needs multi-user probes) |
+| API2:2023 Broken Authentication | ST-001, ST-003, ST-005, DY-001 | Missing/unenforced auth, weak flows |
+| API3:2023 Broken Object Property Level Authorization | ST-002 | Mass assignment only, not excessive data exposure |
+| API4:2023 Unrestricted Resource Consumption | ST-002 | Unbounded inputs only, no rate limiting checks |
+| API5:2023 Broken Function Level Authorization | ST-003 | Unauthenticated sensitive/destructive endpoints only |
+| API6:2023 Unrestricted Access to Sensitive Business Flows | — | Not covered (business logic) |
+| API7:2023 Server Side Request Forgery | ST-006 | URL-accepting inputs in the contract (no live SSRF probes) |
+| API8:2023 Security Misconfiguration | ST-004, ST-007, DY-002, DY-003, DY-004 | Transport, leaked secrets, headers, CORS, error handling |
+| API9:2023 Improper Inventory Management | — | Not covered yet |
+| API10:2023 Unsafe Consumption of APIs | — | Not covered (depends on server-side code) |
+
 ### Static rules
 
 - <a id="st-001"></a>**ST-001 · Missing Authentication Scheme.** Reports operations that declare no security requirement, neither on the operation nor globally. Operations with an explicit `security: []` (a documented choice to be public) and `OPTIONS` preflights are not reported.
@@ -342,7 +359,7 @@ The SARIF 2.1.0 report is designed for GitHub Code Scanning:
 - **Exact locations.** For local specs, each finding points to the line and column of the operation, parameter, request body, server entry, security scheme or example value. Remote specs (URLs) are reported without a line.
 - **Stable fingerprints** (`partialFingerprints`), so GitHub tracks, deduplicates and closes alerts across runs.
 - **Severity** through `security-severity`: Critical 9.5, High 8.0, Medium 5.5, Low 3.0, Info 1.0.
-- **Rule metadata**: CWE tags, precision and a `helpUri` pointing to the rule's entry in this README.
+- **Rule metadata**: CWE and OWASP API Top 10 tags (`owasp-api-2023/API8`), precision and a `helpUri` pointing to the rule's entry in this README.
 
 ---
 

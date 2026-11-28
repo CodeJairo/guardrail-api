@@ -29,6 +29,8 @@ export interface Finding {
   details?: Record<string, unknown>;
   /** Populated by the runner for local spec files (absent for remote URL specs). */
   location?: SourceLocation;
+  /** OWASP API Security Top 10 (2023) categories of the rule, e.g. `['API2:2023']`. Populated by the runner. */
+  owasp?: OwaspApiCategory[];
 }
 
 export type AnyOpenAPISpec =

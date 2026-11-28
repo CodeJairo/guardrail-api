@@ -1,7 +1,7 @@
 import { parseAndNormalizeSpec } from '../parser/index.js';
 import { annotateFindingLocations } from '../parser/source-map.js';
 import { collectCredentialHeaderNames, createHttpClient, isSafeMethod } from './http-client.js';
-import { getDynamicRules, getStaticRules } from '../rules/registry.js';
+import { annotateOwaspCategories, getDynamicRules, getStaticRules } from '../rules/registry.js';
 import type { Finding, InconclusiveOperation, RequestStats, Severity } from '../rules/types.js';
 import type { GuardrailConfig } from '../config/loader.js';
 import { applyRuleSeverityOverrides } from './severity-overrides.js';
@@ -193,6 +193,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditReport> {
   }
 
   annotateFindingLocations(findings, options.specPathOrUrl);
+  annotateOwaspCategories(findings);
 
   // Apply per-rule severity overrides, then drop findings suppressed by config or
   // inline x-guardrail-ignore (see severity-overrides.ts and suppression.ts)

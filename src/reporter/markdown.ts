@@ -1,5 +1,6 @@
 import type { AuditReport } from '../engine/runner.js';
 import { buildCoverageWarnings, formatRequestSummary } from './coverage.js';
+import { findingOwaspCategories, formatOwaspCategory } from '../rules/registry.js';
 import type { Severity } from '../rules/types.js';
 
 export function generateMarkdownReport(report: AuditReport): string {
@@ -97,6 +98,10 @@ export function generateMarkdownReport(report: AuditReport): string {
     lines.push(`### ${icon} [${f.ruleId}] ${f.title}`);
     lines.push(`- **Severity:** \`${f.severity}\``);
     lines.push(`- **Category:** \`${f.category}\``);
+    const owasp = findingOwaspCategories(f);
+    if (owasp.length > 0) {
+      lines.push(`- **OWASP API Top 10:** ${owasp.map(formatOwaspCategory).join(', ')}`);
+    }
     lines.push(`- **Location:** ${location}`);
     lines.push(`- **Description:** ${f.message}`);
     lines.push(`- **Remediation:** ${f.remediation}`);

@@ -1,4 +1,5 @@
-import type { DynamicRule, StaticRule } from './types.js';
+import { OWASP_API_TOP10_2023 } from './types.js';
+import type { DynamicRule, Finding, OwaspApiCategory, StaticRule } from './types.js';
 import { missingAuthRule } from './static/missing-auth.js';
 import { strictValidationRule } from './static/strict-validation.js';
 import { unprotectedEndpointsRule } from './static/unprotected-endpoints.js';
@@ -38,4 +39,27 @@ export function getDynamicRules(): DynamicRule[] {
 
 export function findRuleById(id: string): StaticRule | DynamicRule | undefined {
   return [...STATIC_RULES, ...DYNAMIC_RULES].find((r) => r.id === id);
+}
+
+/** OWASP API Security Top 10 (2023) categories of a rule (empty for unknown rule IDs). */
+export function owaspCategoriesFor(ruleId: string): OwaspApiCategory[] {
+  return [...(findRuleById(ruleId)?.owasp ?? [])];
+}
+
+/** The finding's OWASP categories: the ones set by the runner, or a registry lookup. */
+export function findingOwaspCategories(finding: Finding): OwaspApiCategory[] {
+  return finding.owasp ?? owaspCategoriesFor(finding.ruleId);
+}
+
+/** Human-readable category, e.g. `API2:2023 Broken Authentication`. */
+export function formatOwaspCategory(category: OwaspApiCategory): string {
+  return `${category} ${OWASP_API_TOP10_2023[category]}`;
+}
+
+/** Sets `finding.owasp` (in place) from the rule registry on every finding. Returns the same array. */
+export function annotateOwaspCategories(findings: Finding[]): Finding[] {
+  for (const finding of findings) {
+    finding.owasp = owaspCategoriesFor(finding.ruleId);
+  }
+  return findings;
 }

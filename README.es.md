@@ -240,6 +240,23 @@ El código `2` tiene prioridad sobre el `1`: un escaneo incompleto nunca se repo
 
 La severidad puede variar según el hallazgo; la tabla muestra la severidad por defecto de cada regla.
 
+### Cobertura del OWASP API Top 10
+
+Cada hallazgo incluye las categorías del [OWASP API Security Top 10 (2023)](https://owasp.org/API-Security/editions/2023/en/0x11-t10/) de su regla: `owasp` en JSON y en las propiedades de los resultados SARIF, etiquetas `owasp-api-2023/APIn` en las reglas SARIF, y una etiqueta `OWASP APIn:2023` en la consola y en los reportes Markdown y HTML.
+
+| Categoría | Reglas | Cobertura |
+| :--- | :--- | :--- |
+| API1:2023 Broken Object Level Authorization | — | Aún no cubierta (requiere pruebas con varios usuarios) |
+| API2:2023 Broken Authentication | ST-001, ST-003, ST-005, DY-001 | Autenticación ausente o no aplicada, flujos débiles |
+| API3:2023 Broken Object Property Level Authorization | ST-002 | Solo mass assignment, no la exposición excesiva de datos |
+| API4:2023 Unrestricted Resource Consumption | ST-002 | Solo entradas sin límites, sin revisión de rate limiting |
+| API5:2023 Broken Function Level Authorization | ST-003 | Solo endpoints sensibles o destructivos sin autenticación |
+| API6:2023 Unrestricted Access to Sensitive Business Flows | — | No cubierta (lógica de negocio) |
+| API7:2023 Server Side Request Forgery | ST-006 | Entradas que aceptan URLs en el contrato (sin pruebas SSRF en vivo) |
+| API8:2023 Security Misconfiguration | ST-004, ST-007, DY-002, DY-003, DY-004 | Transporte, secretos filtrados, cabeceras, CORS, manejo de errores |
+| API9:2023 Improper Inventory Management | — | Aún no cubierta |
+| API10:2023 Unsafe Consumption of APIs | — | No cubierta (depende del código del servidor) |
+
 ### Reglas estáticas
 
 - <a id="st-001"></a>**ST-001 · Missing Authentication Scheme.** Reporta las operaciones que no declaran ningún requisito de seguridad, ni en la propia operación ni a nivel global. No se reportan las operaciones con `security: []` explícito (una decisión documentada de que sean públicas) ni los preflight `OPTIONS`.
@@ -342,7 +359,7 @@ El reporte SARIF 2.1.0 está pensado para GitHub Code Scanning:
 - **Ubicaciones exactas.** En especificaciones locales, cada hallazgo apunta a la línea y columna de la operación, del parámetro, del cuerpo de la petición, de la entrada de `servers`, del esquema de seguridad o del valor de ejemplo. Las especificaciones remotas (URL) se reportan sin línea.
 - **Huellas estables** (`partialFingerprints`), para que GitHub siga, deduplique y cierre las alertas entre ejecuciones.
 - **Severidad** mediante `security-severity`: Critical 9.5, High 8.0, Medium 5.5, Low 3.0, Info 1.0.
-- **Metadatos de regla**: etiquetas CWE, precisión y un `helpUri` que apunta a la entrada de la regla en el README.
+- **Metadatos de regla**: etiquetas CWE y del OWASP API Top 10 (`owasp-api-2023/API8`), precisión y un `helpUri` que apunta a la entrada de la regla en el README.
 
 ---
 
