@@ -1,6 +1,6 @@
 {
   "name": "guardrail-api",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "description": "API Security CLI for static OpenAPI analysis and dynamic security testing",
   "type": "module",
   "packageManager": "pnpm@12.10.1",

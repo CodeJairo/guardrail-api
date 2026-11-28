@@ -7,7 +7,7 @@ import type {
   RequestStats,
 } from '../rules/types.js';
 
-export const USER_AGENT = 'Guardrail-API-Security-Scanner/2.0';
+export const USER_AGENT = 'Guardrail-API-Security-Scanner/2.1';
 
 /** Response bodies are truncated beyond this size to bound memory use. */
 export const DEFAULT_MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
