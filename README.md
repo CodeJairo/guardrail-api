@@ -92,6 +92,10 @@ Puedes crear un archivo `.guardrailrc.json` en la raíz de tu proyecto para igno
       "ST-002"
     ]
   },
+  "rules": {
+    "ST-002": "off",
+    "DY-002": "low"
+  },
   "customHeaders": {
     "X-Internal-Audit": "true"
   },
@@ -103,6 +107,7 @@ Puedes crear un archivo `.guardrailrc.json` en la raíz de tu proyecto para igno
 
 - `allowDestructive`: equivalente a `--allow-destructive`.
 - `credentialHeaders`: cabeceras adicionales que contienen credenciales. Se eliminan de los probes no autenticados (DY-001), junto con `Authorization`, `Cookie`, `Proxy-Authorization`, `X-API-Key` y las cabeceras `apiKey` declaradas en `securitySchemes`.
+- **`rules`** (opcional): sobrescribe la severidad de todos los hallazgos de una regla. Acepta `critical`, `high`, `medium`, `low`, `info` (sin distinguir mayúsculas/minúsculas) u `off` para descartar los hallazgos de esa regla. Se aplica antes de calcular el resumen y el umbral `failOn`.
 
 El CLI detecta automáticamente `.guardrailrc.json` en el directorio de trabajo, o puedes indicar una ruta con `--config <path>`.
 
@@ -129,11 +134,15 @@ El CLI detecta automáticamente `.guardrailrc.json` en el directorio de trabajo,
 
 ### Reglas Estáticas (SAST)
 - <a id="st-001"></a>**`ST-001: Missing Authentication Scheme`**:
-  Verifica si los endpoints o la especificación carecen de esquemas de autenticación (JWT/Bearer, API Key, OAuth2).
+  Verifica si los endpoints o la especificación carecen de esquemas de autenticación (JWT/Bearer, API Key, OAuth2). Las operaciones con `security: []` explícito (opt-out documentado) y las peticiones `OPTIONS` (preflight CORS) no se reportan.
 - <a id="st-002"></a>**`ST-002: Strict Parameter & Schema Validation`**:
-  Detecta parámetros sin tipo, cadenas sin restricciones de longitud o formato (`maxLength`, `pattern`), números sin límites (`minimum`, `maximum`) y objetos de request body sin `additionalProperties: false` (riesgo de Mass Assignment).
+  Analiza parámetros y request bodies (recorriendo recursivamente `properties`, `items`, `allOf`/`oneOf`/`anyOf` y `additionalProperties`, con protección contra referencias circulares y límite de profundidad). Para mantener el ruido bajo:
+  - **Parámetros sin tipo** (`MEDIUM`): un hallazgo por parámetro.
+  - **Entradas sin límites** (`LOW`): como máximo **un hallazgo por operación** que lista los parámetros y propiedades del body (con su ruta JSON, p. ej. `body.address.zip`) sin `maxLength`/`pattern`/`enum`/`format` (cadenas) o `minimum`/`maximum` (números).
+  - **Request body sin tipo** (`HIGH`): body sin `type`, `properties`, `items` ni composición.
+  - **Mass Assignment** (`MEDIUM`): solo cuando un objeto del body que no declara `additionalProperties: false` contiene propiedades `readOnly: true` o con nombres de estado controlado por el servidor: `role`, `roles`, `admin`, `isAdmin`, `superuser`, `isSuperuser`, `staff`, `isStaff`, `permissions`, `privileges`, `scopes`, `balance`, `credit(s)`, `verified`, `isVerified`, `emailVerified`, `approved`, `isApproved`, `ownerId`, `tenantId`, `passwordHash`, `hashedPassword`, `passwordSalt`, `salt` (se comparan sin distinguir mayúsculas, `_` ni `-`). Nombres genéricos como `status` o `password` se excluyen a propósito. Un objeto abierto sin propiedades sensibles ya no se reporta.
 - <a id="st-003"></a>**`ST-003: Unprotected Sensitive Endpoints`**:
-  Identifica endpoints administrativos o de recursos sensibles (`/admin`, `/users`, `/accounts`, etc.) y métodos destructivos (`DELETE`, `PUT`, `PATCH`) expuestos sin autenticación.
+  Identifica endpoints administrativos o de recursos sensibles (`/admin`, `/users`, `/accounts`, etc.) y métodos destructivos (`DELETE`, `PUT`, `PATCH`) expuestos sin autenticación. Los recursos privilegiados (`/admin`, `/roles`, `/secrets`, `/billing`...) son `CRITICAL`; los genéricos (`/users`, `/accounts`, `/settings`) son `HIGH`. Los endpoints de arranque de autenticación (`/login`, `/signup`, `/register`, `/oauth`, `/token`, `/refresh`, `/forgot-password`...) se excluyen, porque deben ser públicos por diseño.
 
 ### Reglas Dinámicas (DAST)
 - <a id="dy-001"></a>**`DY-001: Missing Authentication Enforcement`**:
