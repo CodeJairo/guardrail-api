@@ -1,0 +1,247 @@
+openapi: 3.0.3
+info:
+  title: Extended Static Rules Fixture
+  version: 1.0.0
+  description: Positive and negative cases for ST-004..ST-007. All credentials below are random, never valid.
+servers:
+  - url: http://api.acme-corp.io/v1
+  - url: https://api.acme-corp.io/v1
+  - url: http://legacy.acme-corp.io
+  - url: http://{host}/api
+    variables:
+      host:
+        default: staging.acme-corp.io
+  - url: http://localhost:8080
+  - url: http://127.0.0.1:3000
+  - url: http://[::1]:3000
+  - url: http://dev-box.local
+  - url: http://api.example.com
+  - url: /relative/base
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    queryKey:
+      type: apiKey
+      in: query
+      name: api_key
+    headerKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+    unusedQueryKey:
+      type: apiKey
+      in: query
+      name: key
+    legacyOAuth:
+      type: oauth2
+      flows:
+        implicit:
+          authorizationUrl: https://auth.acme-corp.io/authorize
+          scopes: {}
+        authorizationCode:
+          authorizationUrl: https://auth.acme-corp.io/authorize
+          tokenUrl: https://auth.acme-corp.io/token
+          scopes: {}
+    ropc:
+      type: oauth2
+      flows:
+        password:
+          tokenUrl: https://auth.acme-corp.io/token
+          scopes: {}
+    modernOAuth:
+      type: oauth2
+      flows:
+        authorizationCode:
+          authorizationUrl: https://auth.acme-corp.io/authorize
+          tokenUrl: https://auth.acme-corp.io/token
+          scopes: {}
+        clientCredentials:
+          tokenUrl: https://auth.acme-corp.io/token
+          scopes: {}
+    basicAuth:
+      type: http
+      scheme: Basic
+    digestAuth:
+      type: http
+      scheme: digest
+  schemas:
+    Node:
+      type: object
+      properties:
+        link_url:
+          type: string
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/Node'
+    Credentials:
+      type: object
+      properties:
+        username:
+          type: string
+          example: jdoe
+        password:
+          type: string
+          example: UdjAWtGSU8po#799Nk
+        backupPassword:
+          type: string
+          example: changeme
+        shortPassword:
+          type: string
+          example: P@ssw0rd
+        stripeKey:
+          type: string
+          default: "{{FAKE_STRIPE_LIVE}}"
+        default:
+          type: string
+          description: A property literally named "default" must not be mistaken for the keyword.
+  examples:
+    awsCreds:
+      summary: AWS credentials
+      value:
+        accessKeyId: "{{FAKE_AWS_KEY_ID}}"
+        docsKeyId: AKIAIOSFODNN7EXAMPLE
+    privateKey:
+      value: |
+        {{FAKE_PEM_BEGIN}}
+        snRH9ucAUsdMlHUvTCQCyEZDz/TddJ8HyS5SUkCnD8zRA9a9SkpXz9w3QlY7Zkuv
+        {{FAKE_PEM_END}}
+paths:
+  /fetch:
+    post:
+      summary: Fetch a remote resource
+      security:
+        - queryKey: []
+      parameters:
+        - name: redirect_uri
+          in: query
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                url:
+                  type: string
+                  format: uri
+                name:
+                  type: string
+                count:
+                  type: integer
+                nested:
+                  type: object
+                  properties:
+                    callback_url:
+                      type: string
+                images:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      imageUrl:
+                        type: string
+                selfLink:
+                  type: string
+                  readOnly: true
+                  format: uri
+      responses:
+        '200':
+          description: OK
+  /public-preview:
+    get:
+      security: []
+      parameters:
+        - name: target
+          in: query
+          schema:
+            type: string
+            example: https://news.acme-corp.io/article/1
+      responses:
+        '200':
+          description: OK
+  /items:
+    get:
+      security:
+        - legacyOAuth: []
+        - basicAuth: []
+        - headerKey: []
+      parameters:
+        - name: next
+          in: query
+          description: Opaque pagination cursor.
+          schema:
+            type: string
+        - name: callback
+          in: query
+          schema:
+            type: boolean
+        - name: endpoint
+          in: query
+          schema:
+            type: integer
+        - name: sourceUrl
+          in: query
+          schema:
+            type: string
+            enum:
+              - https://a.acme-corp.io
+              - https://b.acme-corp.io
+      responses:
+        '200':
+          description: OK
+        default:
+          description: Unexpected error
+  /tree:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Node'
+      responses:
+        '201':
+          description: Created
+  /session:
+    post:
+      security:
+        - modernOAuth: []
+        - digestAuth: []
+      description: 'Docs mention a token here but it is not an example: {{FAKE_GITHUB_PAT_CLASSIC}}'
+      parameters:
+        - name: X-Session-Token
+          in: header
+          example: your-api-key-here
+          schema:
+            type: string
+        - name: Authorization
+          in: header
+          example: Bearer 8NPRVdD53X83RZJzzzzgEOzdmenCkhvMdgaKjIg8
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Credentials'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              examples:
+                sampleJwt:
+                  value:
+                    token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c
+                realJwt:
+                  value:
+                    access_token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTgyOSIsImlhdCI6MTcwMDAwMDAwMH0.PtYgjmUhBel31iEl2hpChYgCfrL1spNxnyVmihA_2O7
+                    refresh_token: '<token>'
+      x-internal-notes:
+        example: "{{FAKE_SLACK_BOT}}"

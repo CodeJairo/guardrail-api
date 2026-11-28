@@ -229,6 +229,10 @@ npx guardrail-api audit --spec ./openapi.yaml --static-only --baseline .guardrai
 | [ST-001](#st-001) | Static | High | Operations without any security requirement | 306 |
 | [ST-002](#st-002) | Static | Medium | Untyped or unbounded input, mass assignment risk | 20 |
 | [ST-003](#st-003) | Static | Critical | Sensitive or destructive endpoints without auth | 285 |
+| [ST-004](#st-004) | Static | High | Plain HTTP servers, API keys in the query string | 319, 598 |
+| [ST-005](#st-005) | Static | High | OAuth2 implicit/password flows, HTTP Basic | 1390, 522 |
+| [ST-006](#st-006) | Static | Medium | Inputs that accept URLs (SSRF, open redirect) | 918 |
+| [ST-007](#st-007) | Static | High | Credentials in `example`/`examples`/`default` values | 798 |
 | [DY-001](#dy-001) | Dynamic | Critical | Secured endpoints that answer without credentials | 306 |
 | [DY-002](#dy-002) | Dynamic | Medium | Missing security headers, version disclosure | 693 |
 | [DY-003](#dy-003) | Dynamic | High | Permissive or reflected CORS origins | 942 |
@@ -245,6 +249,14 @@ Severity varies per finding; the table shows each rule's default.
   - **Untyped request body** (High): a body without `type`, `properties`, `items` or composition.
   - **Mass assignment** (Medium): only when an object that does not set `additionalProperties: false` contains `readOnly: true` properties or server-controlled names: `role(s)`, `admin`, `isAdmin`, `superuser`, `staff`, `permissions`, `privileges`, `scopes`, `balance`, `credit(s)`, `verified`, `emailVerified`, `approved`, `ownerId`, `tenantId`, `passwordHash`, `hashedPassword`, `passwordSalt`, `salt` (compared ignoring case, `_` and `-`). Generic names such as `status` or `password` are deliberately excluded.
 - <a id="st-003"></a>**ST-003 · Unprotected Sensitive Endpoints.** Flags unauthenticated endpoints whose path suggests sensitive resources, and unauthenticated `DELETE`/`PUT`/`PATCH`. Privileged resources (`/admin`, `/roles`, `/permissions`, `/secrets`, `/billing`, `/keys`…) are Critical; generic ones (`/users`, `/accounts`, `/settings`) are High. Authentication bootstrap endpoints (`/login`, `/signup`, `/register`, `/oauth`, `/token`, `/refresh`, `/forgot-password`…) are excluded because they must be public.
+- <a id="st-004"></a>**ST-004 · Insecure Transport.** Two checks:
+  - **Plain HTTP server** (High, Medium when an HTTPS server for the same host is also declared): `servers[].url` at root, path and operation level (variables resolved with their `default`), or `schemes: [http]` + `host` in Swagger 2.0. Local and reserved hosts are skipped: `localhost`, `127.x`, `::1`, `0.0.0.0`, `*.localhost`, `*.local`, `*.test`, `*.example`, `*.invalid` and `example.com/.org/.net`. Relative URLs, unresolved variables and Swagger 2.0 specs without an explicit `schemes` are not reported.
+  - **API key in the query string** (Medium; Low when the scheme is not referenced by any security requirement): `apiKey` schemes with `in: query`, because URLs end up in access logs, proxies, browser history and `Referer` headers even over HTTPS.
+- <a id="st-005"></a>**ST-005 · Weak OAuth2 Flows.** Flags OAuth2 schemes with the `implicit` flow (High) or the resource owner `password` flow (High), both deprecated by the OAuth 2.0 Security BCP (RFC 9700) and removed in OAuth 2.1, and HTTP `basic` authentication (Medium). Schemes that are defined but never referenced are reported as Low. `authorizationCode`, `clientCredentials`, bearer and digest schemes are not reported.
+- <a id="st-006"></a>**ST-006 · SSRF-Prone Parameters.** Reports, **once per operation**, the parameters and request body properties (recursively, with circular reference protection) that accept a URL: `format: uri`/`url`/`uri-reference`/`iri`, or names such as `url`, `uri`, `callback`, `webhook`, `redirect`, `returnTo`, `feed`, `endpoint` and anything ending in `Url`/`Uri` (`callbackUrl`, `redirect_uri`, `image_url`…), compared ignoring case, `_` and `-`. Ambiguous names (`next`, `target`, `dest`, `destination`) only count when an example, default or description shows a URL, so pagination cursors are not flagged. Non-string, `enum`/`const` and `readOnly` inputs are skipped. Medium, High when the operation requires no authentication.
+- <a id="st-007"></a>**ST-007 · Secrets in Spec Examples.** Scans `example`, `examples` and `default` values anywhere in the specification (not descriptions, not `x-` extensions) for PEM private keys (Critical), AWS access key IDs, GitHub tokens, Slack tokens and Stripe live keys (High), JWTs, `Bearer` tokens and high-entropy values in fields named like `password`, `secret`, `token` or `apiKey` (Medium). Obvious placeholders (`your-api-key`, `changeme`, `xxxx`, `<token>`, `...`, values containing `example`/`sample`/`dummy`…), AWS documentation keys and the jwt.io sample token are ignored. The secret is never printed: messages show its first 4 characters and its length.
+
+Findings of ST-004, ST-005 and ST-007 carry a JSON Pointer in `details.specPointer` (e.g. `/servers/2`, `/components/securitySchemes/oauth/flows/implicit`), used for the report line and to keep fingerprints distinct.
 
 ### Dynamic rules
 
@@ -327,7 +339,7 @@ Nothing is hidden silently: the report includes a `suppressed` count by reason (
 
 The SARIF 2.1.0 report is designed for GitHub Code Scanning:
 
-- **Exact locations.** For local specs, each finding points to the line and column of the operation, parameter or request body. Remote specs (URLs) are reported without a line.
+- **Exact locations.** For local specs, each finding points to the line and column of the operation, parameter, request body, server entry, security scheme or example value. Remote specs (URLs) are reported without a line.
 - **Stable fingerprints** (`partialFingerprints`), so GitHub tracks, deduplicates and closes alerts across runs.
 - **Severity** through `security-severity`: Critical 9.5, High 8.0, Medium 5.5, Low 3.0, Info 1.0.
 - **Rule metadata**: CWE tags, precision and a `helpUri` pointing to the rule's entry in this README.

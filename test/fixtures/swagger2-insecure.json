@@ -1,0 +1,48 @@
+{
+  "swagger": "2.0",
+  "info": {
+    "title": "Swagger 2 Insecure Fixture",
+    "version": "1.0.0",
+    "description": "Swagger 2.0 cases for ST-004..ST-007. All credentials below are random, never valid."
+  },
+  "host": "api.acme-corp.io:8080",
+  "basePath": "/v1",
+  "schemes": ["http"],
+  "securityDefinitions": {
+    "basic": { "type": "basic" },
+    "implicitOAuth": {
+      "type": "oauth2",
+      "flow": "implicit",
+      "authorizationUrl": "https://auth.acme-corp.io/authorize",
+      "scopes": {}
+    },
+    "accessCodeOAuth": {
+      "type": "oauth2",
+      "flow": "accessCode",
+      "authorizationUrl": "https://auth.acme-corp.io/authorize",
+      "tokenUrl": "https://auth.acme-corp.io/token",
+      "scopes": {}
+    },
+    "queryKey": { "type": "apiKey", "in": "query", "name": "token" }
+  },
+  "security": [{ "basic": [] }, { "implicitOAuth": [] }, { "queryKey": [] }],
+  "paths": {
+    "/hooks": {
+      "post": {
+        "consumes": ["application/x-www-form-urlencoded"],
+        "parameters": [
+          { "name": "webhook_url", "in": "formData", "type": "string" },
+          { "name": "label", "in": "formData", "type": "string" }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "examples": {
+              "application/json": { "deployKey": "{{FAKE_GITHUB_PAT_CLASSIC}}" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

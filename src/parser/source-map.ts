@@ -8,6 +8,10 @@ import type { Finding, SourceLocation } from '../rules/types.js';
  * Maps findings to positions (1-based line/column) inside the original spec
  * text. JSON is valid YAML, so a single YAML CST parser handles both formats.
  *
+ * A finding whose `details.specPointer` holds a JSON Pointer into the raw spec
+ * (e.g. `/servers/0`, `/components/securitySchemes/oauth`) is mapped to that
+ * node first (or to its deepest existing ancestor below the root).
+ *
  * Resolution order for a finding with a `path`:
  *   parameter object (details.parameter) / requestBody
  *     -> operation key (paths./pets/{id}.get)
@@ -44,6 +48,12 @@ export function createSourceLocator(sourceText: string): FindingLocator {
 
   return (finding: Finding): SourceLocation => {
     if (!root) return { ...ROOT_LOCATION };
+
+    const pointer = typeof finding.details?.specPointer === 'string' ? finding.details.specPointer : undefined;
+    if (pointer) {
+      const loc = toLocation(findPointerNode(root, parseJsonPointer(pointer)));
+      if (loc) return loc;
+    }
 
     if (!finding.path) {
       const candidates =
@@ -135,6 +145,47 @@ function findKeyNode(root: YAMLMap, keyPath: string[]): Node | null | undefined 
     current = pair.value;
   }
   return undefined;
+}
+
+/** Splits an RFC 6901 JSON Pointer (`/a/b~1c`) into unescaped segments. */
+export function parseJsonPointer(pointer: string): string[] {
+  if (pointer === '') return [];
+  return pointer
+    .replace(/^\//, '')
+    .split('/')
+    .map((s) => s.replace(/~1/g, '/').replace(/~0/g, '~'));
+}
+
+/** Builds an RFC 6901 JSON Pointer from raw segments, e.g. `['paths', '/pets']` -> `/paths/~1pets`. */
+export function toJsonPointer(segments: ReadonlyArray<string | number>): string {
+  return segments.map((s) => '/' + String(s).replace(/~/g, '~0').replace(/\//g, '~1')).join('');
+}
+
+/**
+ * Resolves pointer segments against the YAML tree. Map entries resolve to their
+ * key node, sequence entries to the item node. When the pointer cannot be fully
+ * resolved, the deepest resolved node is returned (undefined if none).
+ */
+function findPointerNode(root: YAMLMap, segments: string[]): Node | null | undefined {
+  let current: Node | null | undefined = root;
+  let best: Node | null | undefined;
+  for (const segment of segments) {
+    if (isMap(current)) {
+      const pair = findPair(current, segment);
+      if (!pair) break;
+      best = pair.key;
+      current = pair.value;
+    } else if (isSeq(current)) {
+      const index = Number(segment);
+      const item: Node | undefined = Number.isInteger(index) ? (current.items[index] as Node | undefined) : undefined;
+      if (!item) break;
+      best = item;
+      current = item;
+    } else {
+      break;
+    }
+  }
+  return best;
 }
 
 function findParameter(container: YAMLMap | undefined, name: string, paramIn?: string): Node | undefined {

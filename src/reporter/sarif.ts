@@ -27,11 +27,15 @@ export const SECURITY_SEVERITY_SCORES: Record<Severity, string> = {
   INFO: '1.0',
 };
 
-/** Per-rule SARIF metadata: CWE tags and detection precision. */
-const RULE_METADATA: Record<string, { cwe?: string; precision: 'very-high' | 'high' | 'medium' | 'low' }> = {
+/** Per-rule SARIF metadata: CWE tag(s) and detection precision. */
+const RULE_METADATA: Record<string, { cwe?: string | string[]; precision: 'very-high' | 'high' | 'medium' | 'low' }> = {
   'ST-001': { cwe: '306', precision: 'high' },
   'ST-002': { cwe: '20', precision: 'medium' },
   'ST-003': { cwe: '285', precision: 'medium' },
+  'ST-004': { cwe: ['319', '598'], precision: 'high' },
+  'ST-005': { cwe: ['1390', '522'], precision: 'very-high' },
+  'ST-006': { cwe: '918', precision: 'medium' },
+  'ST-007': { cwe: '798', precision: 'medium' },
   'DY-001': { cwe: '306', precision: 'high' },
   'DY-002': { cwe: '693', precision: 'high' },
   'DY-003': { cwe: '942', precision: 'high' },
@@ -209,7 +213,7 @@ export function generateSarifReport(report: AuditReport, options: SarifOptions =
     const severity = ruleSeverity.get(id)!;
     const meta = RULE_METADATA[id];
     const tags = ['security', first.category === 'static' ? 'sast' : 'dast', 'openapi'];
-    if (meta?.cwe) tags.push(`external/cwe/cwe-${meta.cwe}`);
+    for (const cwe of [meta?.cwe ?? []].flat()) tags.push(`external/cwe/cwe-${cwe}`);
 
     return {
       id,

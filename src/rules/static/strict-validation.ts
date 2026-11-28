@@ -1,4 +1,5 @@
 import type { Finding, NormalizedOperation, StaticContext, StaticRule } from '../types.js';
+import { MAX_SCHEMA_DEPTH, MAX_SCHEMA_NODES } from './schema-walk.js';
 
 /**
  * Property names (compared case-insensitively, ignoring `_` and `-`) that usually
@@ -43,10 +44,7 @@ export const SENSITIVE_PROPERTY_NAMES: ReadonlySet<string> = new Set([
   'salt',
 ]);
 
-/** Maximum nesting depth explored inside a request body schema. */
-export const MAX_SCHEMA_DEPTH = 12;
-/** Maximum number of schema nodes visited per request body (guards against huge/DAG-shaped specs). */
-const MAX_SCHEMA_NODES = 5000;
+export { MAX_SCHEMA_DEPTH };
 /** Maximum number of entries listed in an aggregated finding's details. */
 const MAX_LISTED_ENTRIES = 50;
 

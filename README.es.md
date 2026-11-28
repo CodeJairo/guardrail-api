@@ -229,6 +229,10 @@ El código `2` tiene prioridad sobre el `1`: un escaneo incompleto nunca se repo
 | [ST-001](#st-001) | Estática | High | Operaciones sin ningún requisito de seguridad | 306 |
 | [ST-002](#st-002) | Estática | Medium | Entradas sin tipo o sin límites, riesgo de mass assignment | 20 |
 | [ST-003](#st-003) | Estática | Critical | Endpoints sensibles o destructivos sin autenticación | 285 |
+| [ST-004](#st-004) | Estática | High | Servidores en HTTP plano, API keys en la query | 319, 598 |
+| [ST-005](#st-005) | Estática | High | Flujos OAuth2 implicit/password, HTTP Basic | 1390, 522 |
+| [ST-006](#st-006) | Estática | Medium | Entradas que aceptan URLs (SSRF, open redirect) | 918 |
+| [ST-007](#st-007) | Estática | High | Credenciales en valores `example`/`examples`/`default` | 798 |
 | [DY-001](#dy-001) | Dinámica | Critical | Endpoints protegidos que responden sin credenciales | 306 |
 | [DY-002](#dy-002) | Dinámica | Medium | Cabeceras de seguridad ausentes, exposición de versiones | 693 |
 | [DY-003](#dy-003) | Dinámica | High | Orígenes CORS permisivos o reflejados | 942 |
@@ -245,6 +249,14 @@ La severidad puede variar según el hallazgo; la tabla muestra la severidad por 
   - **Cuerpo de petición sin tipo** (High): un body sin `type`, `properties`, `items` ni composición.
   - **Mass assignment** (Medium): solo cuando un objeto que no declara `additionalProperties: false` contiene propiedades `readOnly: true` o nombres controlados por el servidor: `role(s)`, `admin`, `isAdmin`, `superuser`, `staff`, `permissions`, `privileges`, `scopes`, `balance`, `credit(s)`, `verified`, `emailVerified`, `approved`, `ownerId`, `tenantId`, `passwordHash`, `hashedPassword`, `passwordSalt`, `salt` (se comparan sin distinguir mayúsculas, `_` ni `-`). Los nombres genéricos como `status` o `password` se excluyen a propósito.
 - <a id="st-003"></a>**ST-003 · Unprotected Sensitive Endpoints.** Señala los endpoints sin autenticación cuya ruta sugiere recursos sensibles, y los `DELETE`/`PUT`/`PATCH` sin autenticación. Los recursos privilegiados (`/admin`, `/roles`, `/permissions`, `/secrets`, `/billing`, `/keys`…) son Critical; los genéricos (`/users`, `/accounts`, `/settings`), High. Se excluyen los endpoints de arranque de la autenticación (`/login`, `/signup`, `/register`, `/oauth`, `/token`, `/refresh`, `/forgot-password`…), porque deben ser públicos.
+- <a id="st-004"></a>**ST-004 · Insecure Transport.** Dos comprobaciones:
+  - **Servidor en HTTP plano** (High; Medium si también se declara un servidor HTTPS para el mismo host): `servers[].url` en la raíz, en la ruta y en la operación (las variables se resuelven con su `default`), o `schemes: [http]` + `host` en Swagger 2.0. Se omiten los hosts locales y reservados: `localhost`, `127.x`, `::1`, `0.0.0.0`, `*.localhost`, `*.local`, `*.test`, `*.example`, `*.invalid` y `example.com/.org/.net`. No se reportan las URLs relativas, las variables sin resolver ni las specs Swagger 2.0 sin `schemes` explícito.
+  - **API key en la query** (Medium; Low si ningún requisito de seguridad usa el esquema): esquemas `apiKey` con `in: query`, porque las URLs terminan en logs de acceso, proxies, el historial del navegador y la cabecera `Referer`, incluso con HTTPS.
+- <a id="st-005"></a>**ST-005 · Weak OAuth2 Flows.** Señala los esquemas OAuth2 con el flujo `implicit` (High) o el flujo `password` del propietario del recurso (High), ambos desaconsejados por el OAuth 2.0 Security BCP (RFC 9700) y eliminados en OAuth 2.1, y la autenticación HTTP `basic` (Medium). Los esquemas definidos pero nunca referenciados se reportan como Low. No se reportan `authorizationCode`, `clientCredentials`, bearer ni digest.
+- <a id="st-006"></a>**ST-006 · SSRF-Prone Parameters.** Reporta, **una vez por operación**, los parámetros y propiedades del body (de forma recursiva y con protección contra referencias circulares) que aceptan una URL: `format: uri`/`url`/`uri-reference`/`iri`, o nombres como `url`, `uri`, `callback`, `webhook`, `redirect`, `returnTo`, `feed`, `endpoint` y cualquiera que termine en `Url`/`Uri` (`callbackUrl`, `redirect_uri`, `image_url`…), comparados sin distinguir mayúsculas, `_` ni `-`. Los nombres ambiguos (`next`, `target`, `dest`, `destination`) solo cuentan si un ejemplo, valor por defecto o descripción muestra una URL, para no señalar cursores de paginación. Se omiten las entradas que no son cadenas, las `enum`/`const` y las `readOnly`. Medium; High si la operación no requiere autenticación.
+- <a id="st-007"></a>**ST-007 · Secrets in Spec Examples.** Busca en los valores `example`, `examples` y `default` de toda la especificación (no en descripciones ni en extensiones `x-`) claves privadas PEM (Critical), access keys de AWS, tokens de GitHub y de Slack y claves live de Stripe (High), JWT, tokens `Bearer` y valores de alta entropía en campos con nombres como `password`, `secret`, `token` o `apiKey` (Medium). Se ignoran los marcadores evidentes (`your-api-key`, `changeme`, `xxxx`, `<token>`, `...`, valores que contienen `example`/`sample`/`dummy`…), las claves de ejemplo de la documentación de AWS y el token de ejemplo de jwt.io. El secreto nunca se imprime: los mensajes muestran sus 4 primeros caracteres y su longitud.
+
+Los hallazgos de ST-004, ST-005 y ST-007 incluyen un JSON Pointer en `details.specPointer` (p. ej. `/servers/2`, `/components/securitySchemes/oauth/flows/implicit`), que se usa para la línea del reporte y para mantener distintas las huellas (fingerprints).
 
 ### Reglas dinámicas
 
@@ -327,7 +339,7 @@ Nada se oculta en silencio: el reporte incluye el conteo `suppressed` por motivo
 
 El reporte SARIF 2.1.0 está pensado para GitHub Code Scanning:
 
-- **Ubicaciones exactas.** En especificaciones locales, cada hallazgo apunta a la línea y columna de la operación, del parámetro o del cuerpo de la petición. Las especificaciones remotas (URL) se reportan sin línea.
+- **Ubicaciones exactas.** En especificaciones locales, cada hallazgo apunta a la línea y columna de la operación, del parámetro, del cuerpo de la petición, de la entrada de `servers`, del esquema de seguridad o del valor de ejemplo. Las especificaciones remotas (URL) se reportan sin línea.
 - **Huellas estables** (`partialFingerprints`), para que GitHub siga, deduplique y cierre las alertas entre ejecuciones.
 - **Severidad** mediante `security-severity`: Critical 9.5, High 8.0, Medium 5.5, Low 3.0, Info 1.0.
 - **Metadatos de regla**: etiquetas CWE, precisión y un `helpUri` que apunta a la entrada de la regla en el README.

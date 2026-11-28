@@ -2,6 +2,10 @@ import type { DynamicRule, StaticRule } from './types.js';
 import { missingAuthRule } from './static/missing-auth.js';
 import { strictValidationRule } from './static/strict-validation.js';
 import { unprotectedEndpointsRule } from './static/unprotected-endpoints.js';
+import { insecureTransportRule } from './static/insecure-transport.js';
+import { weakAuthFlowsRule } from './static/weak-auth-flows.js';
+import { ssrfParametersRule } from './static/ssrf-parameters.js';
+import { secretsInExamplesRule } from './static/secrets-in-examples.js';
 import { unauthenticatedProbeRule } from './dynamic/unauthenticated-probe.js';
 import { securityHeadersRule } from './dynamic/security-headers.js';
 import { corsMisconfigRule } from './dynamic/cors-misconfig.js';
@@ -11,6 +15,10 @@ export const STATIC_RULES: StaticRule[] = [
   missingAuthRule,
   strictValidationRule,
   unprotectedEndpointsRule,
+  insecureTransportRule,
+  weakAuthFlowsRule,
+  ssrfParametersRule,
+  secretsInExamplesRule,
 ];
 
 export const DYNAMIC_RULES: DynamicRule[] = [

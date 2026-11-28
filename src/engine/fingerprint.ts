@@ -15,13 +15,18 @@ export function fingerprintFinding(finding: Finding): string {
         ? finding.details.queryParam
         : '';
 
-  const identity = [
+  const identity: string[] = [
     finding.ruleId,
     (finding.method ?? '').toUpperCase(),
     finding.path ?? '',
     finding.title,
     parameter,
-  ].join('|');
+  ];
+  // Root-level findings of the same rule/title are told apart by their spec location.
+  // Appended only when present, so fingerprints of findings without it are unchanged.
+  if (typeof finding.details?.specPointer === 'string') {
+    identity.push(finding.details.specPointer);
+  }
 
-  return createHash('sha256').update(identity).digest('hex').slice(0, 32);
+  return createHash('sha256').update(identity.join('|')).digest('hex').slice(0, 32);
 }
