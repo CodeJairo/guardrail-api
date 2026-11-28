@@ -38,7 +38,7 @@ inputs:
     required: false
     default: 'false'
   headers:
-    description: 'Extra HTTP headers for dynamic probes, one "Key: Value" per line. Pass secrets through ${{ secrets.* }}; values are masked in the log.'
+    description: 'Extra HTTP headers for dynamic probes, one "Key: Value" per line. Pass secrets from the secrets context; values are masked in the log.'
     required: false
     default: ''
   allow-destructive:
