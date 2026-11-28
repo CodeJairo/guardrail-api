@@ -37,12 +37,26 @@ jobs:
       - name: Run Vitest Suite
         run: pnpm test
 
-      - name: Smoke test CLI against vulnerable fixture
+      - name: Smoke test the packed CLI as users install it
         if: matrix.node-version == 22
         run: |
+          # Pack and install the tarball, then run the binary through node_modules/.bin
+          # (a symlink), exactly like npx / global installs do.
+          pnpm pack --pack-destination "$RUNNER_TEMP"
+          mkdir -p "$RUNNER_TEMP/consumer" && cd "$RUNNER_TEMP/consumer"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/guardrail-api-*.tgz
+          BIN=./node_modules/.bin/guardrail-api
+
+          version=$($BIN --version)
+          expected=$(node -p 'require("${{ github.workspace }}/package.json").version')
+          if [ "$version" != "$expected" ]; then
+            echo "Expected --version to print $expected, got '$version'"; exit 1
+          fi
+
           set +e
-          node ./bin/guardrail.js audit \
-            --spec ./test/fixtures/petstore-vulnerable.json \
+          $BIN audit \
+            --spec "${{ github.workspace }}/test/fixtures/petstore-vulnerable.json" \
             --static-only \
             --format sarif \
             --output results.sarif

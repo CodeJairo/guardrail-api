@@ -1,4 +1,6 @@
+import { realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { Command, type CommanderError } from 'commander';
 import { createAuditCommand } from './commands/audit.js';
 import { EXIT_CODES } from '../engine/runner.js';
@@ -33,13 +35,22 @@ export function runCli(): void {
   cli.parse(process.argv);
 }
 
-// Execute if run directly
-const isDirectRun =
-  process.argv[1] &&
-  (process.argv[1].endsWith('guardrail.js') ||
-    process.argv[1].endsWith('cli/index.ts') ||
-    process.argv[1].endsWith('cli/index.js'));
+/**
+ * True when this module is the process entry point (e.g. `tsx src/cli/index.ts`).
+ * Compares real paths, so symlinks are resolved. The published binary does not rely
+ * on this: bin/guardrail.js calls runCli() explicitly, because npx, global installs
+ * and npm scripts invoke it through a node_modules/.bin symlink.
+ */
+function isEntryPoint(): boolean {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return realpathSync(entry) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
 
-if (isDirectRun) {
+if (isEntryPoint()) {
   runCli();
 }
