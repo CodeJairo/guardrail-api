@@ -73,13 +73,18 @@ seed() {
 }
 
 mkdir -p "$RESULTS_DIR"
-# Real IDs so probes hit existing objects. They belong to user B, while the audit
-# authenticates as user A: an ownership check is what should stop those requests.
+# Real IDs so probes hit existing objects. They belong to user A (the -H identity), as
+# DY-005 (BOLA) expects: A reads its own object, then user B (--auth-b) tries the same URL.
+# GET /createdb resets the database, so it is excluded from probing: without this, safe
+# mode would wipe the seeded users mid-run. Its static finding is suppressed as a result.
 cat > "$RESULTS_DIR/guardrailrc.json" <<'EOF'
 {
   "pathParams": {
-    "username": "bench_b",
-    "book_title": "bench_book_b"
+    "username": "bench_a",
+    "book_title": "bench_book_a"
+  },
+  "ignore": {
+    "endpoints": ["GET /createdb"]
   }
 }
 EOF

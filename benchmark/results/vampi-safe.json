@@ -3,29 +3,11 @@
   "specVersion": "3.0",
   "specSource": "benchmark/vampi/openapi3.yml",
   "targetUrl": "http://127.0.0.1:5055",
-  "startTime": "2026-11-28T16:59:13.516Z",
-  "endTime": "2026-11-28T16:59:13.646Z",
-  "durationMs": 130,
+  "startTime": "2026-11-28T17:13:10.138Z",
+  "endTime": "2026-11-28T17:13:10.330Z",
+  "durationMs": 192,
   "totalOperations": 14,
   "findings": [
-    {
-      "ruleId": "ST-001",
-      "title": "Operation Missing Authentication Requirement",
-      "severity": "HIGH",
-      "category": "static",
-      "path": "/createdb",
-      "method": "GET",
-      "message": "Operation GET /createdb is publicly accessible without any security requirement declared.",
-      "remediation": "Configure the 'security' property for operation GET /createdb or declare global security at the root of the specification.",
-      "details": {
-        "operationId": "api_views.main.populate_db",
-        "summary": "Creates and populates the database with dummy data"
-      },
-      "location": {
-        "line": 17,
-        "column": 5
-      }
-    },
     {
       "ruleId": "ST-001",
       "title": "Operation Missing Authentication Requirement",
@@ -42,7 +24,10 @@
       "location": {
         "line": 35,
         "column": 5
-      }
+      },
+      "owasp": [
+        "API2:2023"
+      ]
     },
     {
       "ruleId": "ST-001",
@@ -60,7 +45,10 @@
       "location": {
         "line": 63,
         "column": 5
-      }
+      },
+      "owasp": [
+        "API2:2023"
+      ]
     },
     {
       "ruleId": "ST-001",
@@ -78,43 +66,10 @@
       "location": {
         "line": 89,
         "column": 5
-      }
-    },
-    {
-      "ruleId": "ST-001",
-      "title": "Operation Missing Authentication Requirement",
-      "severity": "HIGH",
-      "category": "static",
-      "path": "/users/v1/register",
-      "method": "POST",
-      "message": "Operation POST /users/v1/register is publicly accessible without any security requirement declared.",
-      "remediation": "Configure the 'security' property for operation POST /users/v1/register or declare global security at the root of the specification.",
-      "details": {
-        "operationId": "api_views.users.register_user",
-        "summary": "Register new user"
       },
-      "location": {
-        "line": 121,
-        "column": 5
-      }
-    },
-    {
-      "ruleId": "ST-001",
-      "title": "Operation Missing Authentication Requirement",
-      "severity": "HIGH",
-      "category": "static",
-      "path": "/users/v1/login",
-      "method": "POST",
-      "message": "Operation POST /users/v1/login is publicly accessible without any security requirement declared.",
-      "remediation": "Configure the 'security' property for operation POST /users/v1/login or declare global security at the root of the specification.",
-      "details": {
-        "operationId": "api_views.users.login_user",
-        "summary": "Login to VAmPI"
-      },
-      "location": {
-        "line": 163,
-        "column": 5
-      }
+      "owasp": [
+        "API2:2023"
+      ]
     },
     {
       "ruleId": "ST-001",
@@ -132,7 +87,10 @@
       "location": {
         "line": 264,
         "column": 5
-      }
+      },
+      "owasp": [
+        "API2:2023"
+      ]
     },
     {
       "ruleId": "ST-001",
@@ -150,7 +108,10 @@
       "location": {
         "line": 487,
         "column": 5
-      }
+      },
+      "owasp": [
+        "API2:2023"
+      ]
     },
     {
       "ruleId": "ST-002",
@@ -185,7 +146,11 @@
       "location": {
         "line": 121,
         "column": 5
-      }
+      },
+      "owasp": [
+        "API3:2023",
+        "API4:2023"
+      ]
     },
     {
       "ruleId": "ST-002",
@@ -215,7 +180,11 @@
       "location": {
         "line": 163,
         "column": 5
-      }
+      },
+      "owasp": [
+        "API3:2023",
+        "API4:2023"
+      ]
     },
     {
       "ruleId": "ST-002",
@@ -240,7 +209,11 @@
       "location": {
         "line": 264,
         "column": 5
-      }
+      },
+      "owasp": [
+        "API3:2023",
+        "API4:2023"
+      ]
     },
     {
       "ruleId": "ST-002",
@@ -265,7 +238,11 @@
       "location": {
         "line": 307,
         "column": 5
-      }
+      },
+      "owasp": [
+        "API3:2023",
+        "API4:2023"
+      ]
     },
     {
       "ruleId": "ST-002",
@@ -295,7 +272,11 @@
       "location": {
         "line": 367,
         "column": 5
-      }
+      },
+      "owasp": [
+        "API3:2023",
+        "API4:2023"
+      ]
     },
     {
       "ruleId": "ST-002",
@@ -325,7 +306,11 @@
       "location": {
         "line": 427,
         "column": 5
-      }
+      },
+      "owasp": [
+        "API3:2023",
+        "API4:2023"
+      ]
     },
     {
       "ruleId": "ST-002",
@@ -355,7 +340,11 @@
       "location": {
         "line": 518,
         "column": 5
-      }
+      },
+      "owasp": [
+        "API3:2023",
+        "API4:2023"
+      ]
     },
     {
       "ruleId": "ST-002",
@@ -380,7 +369,11 @@
       "location": {
         "line": 586,
         "column": 5
-      }
+      },
+      "owasp": [
+        "API3:2023",
+        "API4:2023"
+      ]
     },
     {
       "ruleId": "ST-003",
@@ -397,7 +390,11 @@
       "location": {
         "line": 63,
         "column": 5
-      }
+      },
+      "owasp": [
+        "API2:2023",
+        "API5:2023"
+      ]
     },
     {
       "ruleId": "ST-003",
@@ -414,7 +411,11 @@
       "location": {
         "line": 89,
         "column": 5
-      }
+      },
+      "owasp": [
+        "API2:2023",
+        "API5:2023"
+      ]
     },
     {
       "ruleId": "ST-003",
@@ -431,77 +432,101 @@
       "location": {
         "line": 264,
         "column": 5
-      }
+      },
+      "owasp": [
+        "API2:2023",
+        "API5:2023"
+      ]
+    },
+    {
+      "ruleId": "ST-007",
+      "title": "Credential-Like Value in Specification Example",
+      "severity": "MEDIUM",
+      "category": "static",
+      "path": "/users/v1/login",
+      "method": "POST",
+      "message": "The example/default value at '/paths/~1users~1v1~1login/post/responses/200/content/application~1json/schema/properties/auth_token/example' looks like a JSON Web Token (eyJ0… (151 chars)). API specifications are published to portals, SDKs and repositories, so a real credential here must be considered leaked.",
+      "remediation": "Revoke and rotate the credential if it was ever valid, then replace it with an obvious placeholder (e.g. \"<your-api-key>\") and keep real secrets out of the specification and its history.",
+      "details": {
+        "kind": "jwt",
+        "masked": "eyJ0… (151 chars)",
+        "specPointer": "/paths/~1users~1v1~1login/post/responses/200/content/application~1json/schema/properties/auth_token/example"
+      },
+      "location": {
+        "line": 193,
+        "column": 23
+      },
+      "owasp": [
+        "API8:2023"
+      ]
     },
     {
       "ruleId": "DY-002",
       "title": "Missing or Invalid X-Content-Type-Options Header",
       "severity": "MEDIUM",
       "category": "dynamic",
-      "path": "/createdb",
+      "path": "/",
       "message": "The response is missing 'X-Content-Type-Options: nosniff'. Browsers may attempt MIME-sniffing, leading to XSS vulnerabilities.",
       "remediation": "Set 'X-Content-Type-Options: nosniff' header on all HTTP responses.",
-      "reproduction": "curl -i -X GET \"http://127.0.0.1:5055/createdb\"",
+      "reproduction": "curl -i -X GET \"http://127.0.0.1:5055/\"",
       "location": {
-        "line": 16,
+        "line": 34,
         "column": 3
-      }
-    },
-    {
-      "ruleId": "DY-002",
-      "title": "Missing Strict-Transport-Security (HSTS) Header",
-      "severity": "HIGH",
-      "category": "dynamic",
-      "path": "/createdb",
-      "message": "The response is missing 'Strict-Transport-Security'. Connections can be downgraded to unencrypted HTTP via MITM attacks.",
-      "remediation": "Add 'Strict-Transport-Security: max-age=31536000; includeSubDomains' header to enforce HTTPS.",
-      "reproduction": "curl -i -X GET \"http://127.0.0.1:5055/createdb\"",
-      "location": {
-        "line": 16,
-        "column": 3
-      }
+      },
+      "owasp": [
+        "API8:2023"
+      ]
     },
     {
       "ruleId": "DY-002",
       "title": "Missing Clickjacking Protection (X-Frame-Options / CSP frame-ancestors)",
       "severity": "MEDIUM",
       "category": "dynamic",
-      "path": "/createdb",
+      "path": "/",
       "message": "Neither 'X-Frame-Options' nor 'Content-Security-Policy: frame-ancestors' are present, making the application vulnerable to clickjacking/UI redressing.",
       "remediation": "Set 'X-Frame-Options: DENY' or 'Content-Security-Policy: frame-ancestors 'none''.",
       "location": {
-        "line": 16,
+        "line": 34,
         "column": 3
-      }
+      },
+      "owasp": [
+        "API8:2023"
+      ]
     },
     {
       "ruleId": "DY-002",
       "title": "Missing Content-Security-Policy Header",
       "severity": "LOW",
       "category": "dynamic",
-      "path": "/createdb",
+      "path": "/",
       "message": "Response is missing 'Content-Security-Policy' (CSP) header, which provides defense-in-depth against content injection and XSS.",
       "remediation": "Configure a strict 'Content-Security-Policy' header tailored for your API responses.",
       "location": {
-        "line": 16,
+        "line": 34,
         "column": 3
-      }
+      },
+      "owasp": [
+        "API8:2023"
+      ]
     },
     {
       "ruleId": "DY-002",
       "title": "Verbose Server Version Banner Disclosure",
       "severity": "LOW",
       "category": "dynamic",
-      "path": "/createdb",
+      "path": "/",
       "message": "The server exposes detailed software version information via 'Server: Werkzeug/2.2.3 Python/3.11.15', aiding attacker fingerprinting.",
       "remediation": "Configure the server banner to generic output or suppress the 'Server' header entirely.",
       "details": {
         "Server": "Werkzeug/2.2.3 Python/3.11.15"
       },
       "location": {
-        "line": 16,
+        "line": 34,
         "column": 3
-      }
+      },
+      "owasp": [
+        "API8:2023"
+      ]
     },
     {
       "ruleId": "DY-004",
@@ -521,16 +546,98 @@
       "location": {
         "line": 271,
         "column": 11
-      }
+      },
+      "owasp": [
+        "API8:2023"
+      ]
+    },
+    {
+      "ruleId": "DY-005",
+      "title": "Broken Object Level Authorization (BOLA/IDOR)",
+      "severity": "CRITICAL",
+      "category": "dynamic",
+      "path": "/books/v1/{book_title}",
+      "method": "GET",
+      "message": "GET /books/v1/{book_title} returned the object of identity A (book_title=bench_book_a) to identity B: both got HTTP 2xx (A: 200, B: 200) with the same response body.",
+      "remediation": "Check on every request that the authenticated user owns (or is allowed to access) the object identified by the path parameter, typically by scoping the lookup to the caller (e.g. WHERE id = ? AND owner_id = ?), and answer 403/404 otherwise. If this object is intentionally shared between users, suppress the finding.",
+      "reproduction": "curl -i -X GET \"http://127.0.0.1:5055/books/v1/bench_book_a\" -H \"Authorization: Bearer <redacted>\"",
+      "details": {
+        "resourceIds": {
+          "book_title": "bench_book_a"
+        },
+        "statusA": 200,
+        "statusB": 200,
+        "matchedBy": "body-hash",
+        "identityBHeaders": [
+          "Authorization"
+        ]
+      },
+      "location": {
+        "line": 586,
+        "column": 5
+      },
+      "owasp": [
+        "API1:2023"
+      ]
+    },
+    {
+      "ruleId": "DY-007",
+      "title": "Verbose Error Disclosure",
+      "severity": "HIGH",
+      "category": "dynamic",
+      "path": "/users/v1/{username}",
+      "method": "GET",
+      "message": "GET /users/v1/{username} answered malformed input with an error response that discloses database error message, framework debug page, stack trace, internal file path (SQLite, Werkzeug/Flask, Python, Unix path).",
+      "remediation": "Return generic error bodies (e.g. RFC 9457 problem details without internals), log stack traces and database errors server-side only, and disable debug mode / developer error pages in deployed environments.",
+      "reproduction": "curl -i -X GET \"http://127.0.0.1:5055/users/v1/guardrail'%22%3C%3E%3B--\"",
+      "details": {
+        "evidence": [
+          {
+            "kind": "sql-error",
+            "tech": "SQLite",
+            "statusCode": 500,
+            "probe": "path parameter(s) username = guardrail'\"<>;--",
+            "excerpt": "title>sqlalchemy.exc.OperationalError: (sqlite3.OperationalError) unrecognized token: \"\"<>;--'\" [SQL: SE"
+          },
+          {
+            "kind": "debug-page",
+            "tech": "Werkzeug/Flask",
+            "statusCode": 500,
+            "probe": "path parameter(s) username = guardrail'\"<>;--",
+            "excerpt": "at: https://sqlalche.me/e/20/e3q8) // Werkzeug Debugger</title> <link rel=\"stylesheet\" href"
+          },
+          {
+            "kind": "stack-trace",
+            "tech": "Python",
+            "statusCode": 500,
+            "probe": "path parameter(s) username = guardrail'\"<>;--",
+            "excerpt": "ols=\"50\" rows=\"10\" name=\"code\" readonly>Traceback (most recent call last): File &#34;/usr/local/lib/python3.11/"
+          },
+          {
+            "kind": "file-path",
+            "tech": "Unix path",
+            "statusCode": 500,
+            "probe": "path parameter(s) username = guardrail'\"<>;--",
+            "excerpt": "408\"> <h4>File <cite class=\"filename\">\"/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py\"</cite>, line <em class=\"line\">19"
+          }
+        ]
+      },
+      "location": {
+        "line": 264,
+        "column": 5
+      },
+      "owasp": [
+        "API8:2023"
+      ]
     }
   ],
   "summary": {
-    "critical": 0,
-    "high": 13,
-    "medium": 2,
+    "critical": 1,
+    "high": 10,
+    "medium": 3,
     "low": 10,
     "info": 0,
-    "total": 25
+    "total": 24
   },
   "dynamicScope": {
     "mode": "safe",
@@ -559,32 +666,41 @@
         "method": "POST",
         "path": "/books/v1"
       }
-    ]
+    ],
+    "excludedOperations": [
+      {
+        "method": "GET",
+        "path": "/createdb"
+      }
+    ],
+    "disabledRules": []
   },
   "suppressed": {
-    "total": 0,
+    "total": 1,
     "byReason": {
       "configRule": 0,
-      "configEndpoint": 0,
+      "configEndpoint": 1,
       "inline": 0,
       "baseline": 0
     }
   },
   "coverage": {
     "requests": {
-      "sent": 7,
-      "responded": 7,
+      "sent": 24,
+      "responded": 24,
       "networkErrors": 0,
       "timeouts": 0,
       "statusCodes": {
-        "200": 3,
+        "200": 12,
         "401": 2,
-        "404": 1,
-        "500": 1
+        "404": 6,
+        "405": 2,
+        "500": 2
       }
     },
     "targetReachable": true,
-    "inconclusive": []
+    "inconclusive": [],
+    "skippedRules": []
   },
   "errors": []
 }

@@ -1,6 +1,9 @@
 {
   "pathParams": {
-    "username": "bench_b",
-    "book_title": "bench_book_b"
+    "username": "bench_a",
+    "book_title": "bench_book_a"
+  },
+  "ignore": {
+    "endpoints": ["GET /createdb"]
   }
 }
