@@ -22,7 +22,7 @@ describe('Static Security Rules', () => {
     expect(unauthenticatedPaths).toContain('/admin/users');
   });
 
-  it('ST-002: should detect missing type constraints and potential mass assignment', async () => {
+  it('ST-002: should report untyped parameters individually on petstore', async () => {
     const fixturePath = path.resolve(__dirname, '../fixtures/petstore-vulnerable.json');
     const spec = await parseAndNormalizeSpec(fixturePath);
     const findings = await strictValidationRule.run({ spec, specPath: fixturePath });
@@ -30,10 +30,10 @@ describe('Static Security Rules', () => {
     // /pets query param limit has no type
     const untypedParamFinding = findings.find((f) => f.ruleId === 'ST-002' && f.details?.parameter === 'limit');
     expect(untypedParamFinding).toBeDefined();
+    expect(untypedParamFinding?.title).toBe('Untyped Parameter in Operation');
 
-    // Pet schema in request body has additionalProperties undefined (mass assignment risk)
-    const massAssignment = findings.find((f) => f.title.includes('Mass Assignment'));
-    expect(massAssignment).toBeDefined();
+    // Pet {id, name} has no readOnly/sensitive properties: open object alone is not mass assignment
+    expect(findings.some((f) => f.title.includes('Mass Assignment'))).toBe(false);
   });
 
   it('ST-003: should flag sensitive endpoints (/admin/users) exposed without auth', async () => {

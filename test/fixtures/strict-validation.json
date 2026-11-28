@@ -1,0 +1,164 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "ST-002 Strict Validation Fixture",
+    "version": "1.0.0"
+  },
+  "servers": [{ "url": "http://localhost:4000" }],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": { "type": "http", "scheme": "bearer" }
+    },
+    "schemas": {
+      "Address": {
+        "type": "object",
+        "properties": {
+          "street": { "type": "string", "maxLength": 120 },
+          "zip": { "type": "string" }
+        }
+      },
+      "Account": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "type": "object",
+            "properties": {
+              "owner_id": { "type": "string", "format": "uuid" }
+            }
+          }
+        }
+      },
+      "UserInput": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "readOnly": true },
+          "email": { "type": "string", "format": "email" },
+          "isAdmin": { "type": "boolean" },
+          "address": { "$ref": "#/components/schemas/Address" },
+          "accounts": {
+            "type": "array",
+            "maxItems": 5,
+            "items": { "$ref": "#/components/schemas/Account" }
+          }
+        }
+      },
+      "ClosedUserInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "email": { "type": "string", "format": "email" },
+          "role": { "type": "string", "enum": ["viewer", "editor"] },
+          "id": { "type": "integer", "readOnly": true }
+        }
+      },
+      "PlainNote": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string", "maxLength": 80 },
+          "status": { "type": "string", "enum": ["draft", "published"] },
+          "password": { "type": "string", "format": "password" }
+        }
+      },
+      "TreeNode": {
+        "type": "object",
+        "properties": {
+          "label": { "type": "string", "maxLength": 40 },
+          "children": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/TreeNode" }
+          },
+          "parent": { "$ref": "#/components/schemas/TreeNode" },
+          "meta": {
+            "allOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "tenantId": { "type": "string", "format": "uuid" }
+                }
+              },
+              { "$ref": "#/components/schemas/TreeNode" }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "security": [{ "bearerAuth": [] }],
+  "paths": {
+    "/search": {
+      "get": {
+        "parameters": [
+          { "name": "q", "in": "query", "schema": { "type": "string" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer" } },
+          { "name": "lang", "in": "query", "schema": { "type": "string", "enum": ["en", "es"] } },
+          { "name": "X-Trace", "in": "header", "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "ok" } }
+      }
+    },
+    "/bounded": {
+      "get": {
+        "parameters": [
+          { "name": "size", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100 } },
+          { "name": "sort", "in": "query", "schema": { "type": "string", "pattern": "^[a-z]+$" } }
+        ],
+        "responses": { "200": { "description": "ok" } }
+      }
+    },
+    "/users": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/UserInput" } }
+          }
+        },
+        "responses": { "201": { "description": "created" } }
+      },
+      "put": {
+        "requestBody": {
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/ClosedUserInput" } }
+          }
+        },
+        "responses": { "200": { "description": "updated" } }
+      }
+    },
+    "/notes": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/PlainNote" } }
+          }
+        },
+        "responses": { "201": { "description": "created" } }
+      }
+    },
+    "/tree": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/TreeNode" } }
+          }
+        },
+        "responses": { "201": { "description": "created" } }
+      }
+    },
+    "/composed": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  { "type": "object", "properties": { "a": { "type": "string", "maxLength": 3 } } },
+                  { "type": "object", "properties": { "b": { "type": "integer", "minimum": 0 } } }
+                ]
+              }
+            }
+          }
+        },
+        "responses": { "201": { "description": "created" } }
+      }
+    }
+  }
+}

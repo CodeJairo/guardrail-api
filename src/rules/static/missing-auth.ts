@@ -24,8 +24,13 @@ export const missingAuthRule: StaticRule = {
 
     for (const op of spec.operations) {
       const isSecured = Boolean(op.security && op.security.length > 0);
+      // `security: []` on an operation is an explicit, documented opt-out (login, health checks...),
+      // and OPTIONS is the CORS preflight, which browsers always send without credentials.
+      // Neither is a missing requirement; sensitive public endpoints are still covered by ST-003.
+      const explicitlyPublic = Array.isArray(op.rawOperation?.security) && op.rawOperation.security.length === 0;
+      const isPreflight = op.method === 'options';
 
-      if (!isSecured) {
+      if (!isSecured && !explicitlyPublic && !isPreflight) {
         findings.push({
           ruleId: 'ST-001',
           title: 'Operation Missing Authentication Requirement',

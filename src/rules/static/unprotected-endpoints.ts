@@ -1,29 +1,68 @@
-import type { Finding, StaticContext, StaticRule } from '../types.js';
+import type { Finding, Severity, StaticContext, StaticRule } from '../types.js';
 
-const SENSITIVE_KEYWORDS = [
+/** Path segments that indicate privileged or secret-handling resources (CRITICAL when public). */
+const CRITICAL_KEYWORDS = [
   'admin',
-  'user',
-  'users',
-  'account',
-  'accounts',
   'role',
   'roles',
   'permission',
+  'permissions',
   'billing',
   'payment',
+  'payments',
   'internal',
   'key',
   'keys',
   'token',
   'tokens',
   'secret',
+  'secrets',
   'credential',
+  'credentials',
   'pass',
   'password',
   'config',
-  'setting',
-  'settings',
 ];
+
+/**
+ * Generic resource names that are often public by design (public profiles, signup,
+ * feature settings). Still worth reviewing, but reported as HIGH instead of CRITICAL.
+ */
+const HIGH_KEYWORDS = ['user', 'users', 'account', 'accounts', 'setting', 'settings'];
+
+/**
+ * Authentication bootstrap endpoints must be reachable without credentials (you cannot
+ * require a token to obtain a token), so keyword matches like 'token' or 'password'
+ * on these paths are false positives.
+ */
+const AUTH_FLOW_SEGMENTS = new Set([
+  'login',
+  'logout',
+  'signin',
+  'sign-in',
+  'signup',
+  'sign-up',
+  'register',
+  'oauth',
+  'oauth2',
+  'token',
+  'refresh',
+  'forgot-password',
+  'reset-password',
+  'password-reset',
+  '.well-known',
+]);
+
+function matchKeyword(pathLower: string, keywords: string[]): string | undefined {
+  return keywords.find((keyword) => {
+    const regex = new RegExp(`(^|[/_\\-])${keyword}([/_\\-]|$)`, 'i');
+    return regex.test(pathLower);
+  });
+}
+
+function isAuthFlowPath(pathLower: string): boolean {
+  return pathLower.split('/').some((segment) => AUTH_FLOW_SEGMENTS.has(segment));
+}
 
 export const unprotectedEndpointsRule: StaticRule = {
   id: 'ST-003',
@@ -39,17 +78,23 @@ export const unprotectedEndpointsRule: StaticRule = {
       const method = op.method.toUpperCase();
       const pathLower = op.path.toLowerCase();
 
-      // Check if path contains sensitive keywords
-      const matchedKeyword = SENSITIVE_KEYWORDS.find((keyword) => {
-        const regex = new RegExp(`(^|[/_\\-])${keyword}([/_\\-]|$)`, 'i');
-        return regex.test(pathLower);
-      });
+      if (isSecured || method === 'OPTIONS') continue;
 
-      if (!isSecured && matchedKeyword) {
+      let matchedKeyword: string | undefined;
+      let severity: Severity = 'CRITICAL';
+      if (!isAuthFlowPath(pathLower)) {
+        matchedKeyword = matchKeyword(pathLower, CRITICAL_KEYWORDS);
+        if (!matchedKeyword) {
+          matchedKeyword = matchKeyword(pathLower, HIGH_KEYWORDS);
+          severity = 'HIGH';
+        }
+      }
+
+      if (matchedKeyword) {
         findings.push({
           ruleId: 'ST-003',
           title: 'Sensitive Endpoint Exposed Without Security Constraints',
-          severity: 'CRITICAL',
+          severity,
           category: 'static',
           path: op.path,
           method,
@@ -57,7 +102,7 @@ export const unprotectedEndpointsRule: StaticRule = {
           remediation: `Protect ${method} ${op.path} with strong authentication and role-based access control (RBAC).`,
           details: { keyword: matchedKeyword },
         });
-      } else if (!isSecured && ['DELETE', 'PUT', 'PATCH'].includes(method)) {
+      } else if (['DELETE', 'PUT', 'PATCH'].includes(method)) {
         findings.push({
           ruleId: 'ST-003',
           title: 'State-Modifying Operation Exposed Without Authentication',
