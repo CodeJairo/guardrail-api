@@ -1,0 +1,234 @@
+name: 'Guardrail API Security Audit'
+description: 'Audit an API from its OpenAPI contract (static rules) and, optionally, live probes. Reports to GitHub Code Scanning via SARIF.'
+author: 'CodeJairo'
+branding:
+  icon: 'shield'
+  color: 'blue'
+
+inputs:
+  spec:
+    description: 'Path or URL to the OpenAPI/Swagger specification (JSON or YAML).'
+    required: true
+  target:
+    description: 'Base URL of the running API. Enables dynamic probes. Leave empty for static analysis only (unless the config or the spec servers provide one).'
+    required: false
+    default: ''
+  fail-on:
+    description: 'Minimum severity that fails the step: critical, high, medium, low or info. Empty uses the config file or the CLI default (critical).'
+    required: false
+    default: ''
+  format:
+    description: 'Report format: sarif, json, markdown, html or console.'
+    required: false
+    default: 'sarif'
+  output:
+    description: 'Report file path, relative to working-directory. Empty means guardrail.sarif / guardrail.json / guardrail.md / guardrail.html depending on format (no file for console).'
+    required: false
+    default: ''
+  config:
+    description: 'Path to a .guardrailrc.json config file.'
+    required: false
+    default: ''
+  baseline:
+    description: 'Baseline file: findings recorded in it do not count toward fail-on.'
+    required: false
+    default: ''
+  static-only:
+    description: 'Run only the static rules, even if a target is known.'
+    required: false
+    default: 'false'
+  headers:
+    description: 'Extra HTTP headers for dynamic probes, one "Key: Value" per line. Pass secrets through ${{ secrets.* }}; values are masked in the log.'
+    required: false
+    default: ''
+  allow-destructive:
+    description: 'Also send POST/PUT/PATCH/DELETE probes. Use only against disposable environments.'
+    required: false
+    default: 'false'
+  timeout:
+    description: 'Per-request timeout for dynamic probes, in milliseconds.'
+    required: false
+    default: ''
+  version:
+    description: 'npm version or range of guardrail-api to run (e.g. 2, 2.1, 2.1.0, latest).'
+    required: false
+    default: '2'
+  upload-sarif:
+    description: 'Upload the report to GitHub Code Scanning when format is sarif. Requires permissions: security-events: write.'
+    required: false
+    default: 'true'
+  working-directory:
+    description: 'Directory to run the audit from. Keep the repository root so SARIF locations resolve to the right file.'
+    required: false
+    default: '.'
+
+outputs:
+  exit-code:
+    description: 'CLI exit code: 0 passed, 1 findings at or above fail-on, 2 scan could not be trusted.'
+    value: ${{ steps.audit.outputs.exit-code }}
+  report-path:
+    description: 'Absolute path of the report file (empty for console format or if no file was written).'
+    value: ${{ steps.audit.outputs.report-path }}
+  total:
+    description: 'Number of findings in the report (only for sarif and json formats).'
+    value: ${{ steps.audit.outputs.total }}
+  critical:
+    description: 'Number of critical findings (only for sarif and json formats).'
+    value: ${{ steps.audit.outputs.critical }}
+  high:
+    description: 'Number of high findings (only for sarif and json formats).'
+    value: ${{ steps.audit.outputs.high }}
+  medium:
+    description: 'Number of medium findings (only for sarif and json formats).'
+    value: ${{ steps.audit.outputs.medium }}
+  low:
+    description: 'Number of low findings (only for sarif and json formats).'
+    value: ${{ steps.audit.outputs.low }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Check Node.js
+      id: node
+      shell: bash
+      run: |
+        major=0
+        if command -v node >/dev/null 2>&1; then
+          major=$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)
+        fi
+        if [ "$major" -ge 20 ] 2>/dev/null; then
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "ok=false" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Set up Node.js
+      if: steps.node.outputs.ok != 'true'
+      uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    - name: Run guardrail-api audit
+      id: audit
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      # Inputs go through env vars, never interpolated into the script (prevents script injection).
+      env:
+        GR_SPEC: ${{ inputs.spec }}
+        GR_TARGET: ${{ inputs.target }}
+        GR_FAIL_ON: ${{ inputs.fail-on }}
+        GR_FORMAT: ${{ inputs.format }}
+        GR_OUTPUT: ${{ inputs.output }}
+        GR_CONFIG: ${{ inputs.config }}
+        GR_BASELINE: ${{ inputs.baseline }}
+        GR_STATIC_ONLY: ${{ inputs.static-only }}
+        GR_HEADERS: ${{ inputs.headers }}
+        GR_ALLOW_DESTRUCTIVE: ${{ inputs.allow-destructive }}
+        GR_TIMEOUT: ${{ inputs.timeout }}
+        GR_VERSION: ${{ inputs.version }}
+      run: |
+        set -uo pipefail
+
+        format="${GR_FORMAT:-sarif}"
+        output="$GR_OUTPUT"
+        if [ -z "$output" ]; then
+          case "$format" in
+            sarif) output="guardrail.sarif" ;;
+            json) output="guardrail.json" ;;
+            markdown) output="guardrail.md" ;;
+            html) output="guardrail.html" ;;
+            *) output="" ;;
+          esac
+        fi
+
+        args=(audit --spec "$GR_SPEC" --format "$format")
+        [ -n "$output" ] && args+=(--output "$output")
+        [ -n "$GR_TARGET" ] && args+=(--target "$GR_TARGET")
+        [ -n "$GR_FAIL_ON" ] && args+=(--fail-on "$GR_FAIL_ON")
+        [ -n "$GR_CONFIG" ] && args+=(--config "$GR_CONFIG")
+        [ -n "$GR_BASELINE" ] && args+=(--baseline "$GR_BASELINE")
+        [ -n "$GR_TIMEOUT" ] && args+=(--timeout "$GR_TIMEOUT")
+        [ "$GR_STATIC_ONLY" = "true" ] && args+=(--static-only)
+        [ "$GR_ALLOW_DESTRUCTIVE" = "true" ] && args+=(--allow-destructive)
+
+        # Headers last: -H is variadic in the CLI. One "Key: Value" per line; each line
+        # stays a single argument, so values with spaces are preserved.
+        header_count=0
+        while IFS= read -r line || [ -n "$line" ]; do
+          line="${line%$'\r'}"
+          [ -z "${line//[[:space:]]/}" ] && continue
+          value="${line#*:}"
+          value="${value#"${value%%[![:space:]]*}"}"
+          if [ -n "$value" ]; then
+            echo "::add-mask::$value"
+            # Also mask the credential alone ("Bearer <token>" -> "<token>").
+            [ "${value##* }" != "$value" ] && echo "::add-mask::${value##* }"
+          fi
+          args+=(-H "$line")
+          header_count=$((header_count + 1))
+        done <<< "$GR_HEADERS"
+
+        echo "Running guardrail-api@${GR_VERSION} (format: $format, output: ${output:-stdout}, headers: $header_count)"
+        npx --yes "guardrail-api@${GR_VERSION}" "${args[@]}"
+        rc=$?
+        echo "exit-code=$rc" >> "$GITHUB_OUTPUT"
+
+        report_path=""
+        if [ -n "$output" ] && [ -f "$output" ]; then
+          report_path="$(cd "$(dirname "$output")" && pwd)/$(basename "$output")"
+        fi
+        echo "report-path=$report_path" >> "$GITHUB_OUTPUT"
+
+        # Severity counts (best effort: a parse failure leaves them empty).
+        if [ -n "$report_path" ] && { [ "$format" = "sarif" ] || [ "$format" = "json" ]; }; then
+          node -e '
+            const fs = require("fs");
+            const [file, format] = process.argv.slice(1);
+            const c = { total: 0, critical: 0, high: 0, medium: 0, low: 0 };
+            try {
+              const doc = JSON.parse(fs.readFileSync(file, "utf8"));
+              const sev = format === "sarif"
+                ? (doc.runs || []).flatMap(r => r.results || []).map(r => r.properties && r.properties.severity)
+                : (doc.findings || []).map(f => f.severity);
+              for (const s of sev) {
+                c.total++;
+                const k = String(s || "").toLowerCase();
+                if (k in c) c[k]++;
+              }
+              fs.appendFileSync(process.env.GITHUB_OUTPUT,
+                Object.entries(c).map(([k, v]) => `${k}=${v}`).join("\n") + "\n");
+              console.log(`Findings: ${c.total} (critical ${c.critical}, high ${c.high}, medium ${c.medium}, low ${c.low})`);
+            } catch (e) {
+              console.log(`::warning::Could not read finding counts from ${file}: ${e.message}`);
+            }
+          ' "$report_path" "$format"
+        fi
+
+        if [ "$format" = "sarif" ] && [ -n "$report_path" ]; then
+          echo "sarif=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "sarif=false" >> "$GITHUB_OUTPUT"
+        fi
+        # Never fail here: the SARIF upload must run first. The last step applies the exit code.
+        exit 0
+
+    - name: Upload SARIF to GitHub Code Scanning
+      if: always() && inputs.upload-sarif == 'true' && steps.audit.outputs.sarif == 'true'
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ steps.audit.outputs.report-path }}
+        category: guardrail-api
+
+    - name: Apply exit code
+      if: always()
+      shell: bash
+      env:
+        GR_EXIT_CODE: ${{ steps.audit.outputs.exit-code }}
+      run: |
+        rc="${GR_EXIT_CODE:-2}"
+        case "$rc" in
+          0) echo "Guardrail API audit passed." ;;
+          1) echo "::error::Guardrail API found security issues at or above the fail-on threshold (exit code 1)." ;;
+          *) echo "::error::Guardrail API could not complete a trustworthy scan (exit code $rc)." ;;
+        esac
+        exit "$rc"

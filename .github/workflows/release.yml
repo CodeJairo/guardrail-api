@@ -39,3 +39,32 @@ jobs:
         run: pnpm publish --access public --provenance --no-git-checks
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  # Keeps the GitHub Action reference `CodeJairo/guardrail-api@v<major>` (e.g. @v2)
+  # pointing at the latest stable release of that major. Runs only for published,
+  # non-prerelease GitHub releases whose tag looks like vX.Y.Z (never on workflow_dispatch).
+  move-major-tag:
+    name: Move the major version tag (vX)
+    needs: publish
+    if: github.event_name == 'release' && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the moved tag
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Force-move vX to the released commit
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v([0-9]+)\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Release tag '$RELEASE_TAG' is not vX.Y.Z; leaving the major tag alone."
+            exit 0
+          fi
+          major="v${BASH_REMATCH[1]}"
+          git fetch --tags --force origin
+          sha=$(git rev-list -n 1 "$RELEASE_TAG")
+          git tag -f "$major" "$sha"
+          git push -f origin "refs/tags/$major"
+          echo "Moved $major to $RELEASE_TAG ($sha)"

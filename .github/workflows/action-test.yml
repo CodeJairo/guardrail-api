@@ -1,0 +1,86 @@
+name: Action Test
+
+# Exercises the composite action at the repository root (`uses: ./`).
+# The action runs the guardrail-api version published on npm (input `version`),
+# so this checks the action wiring, not the CLI code of this commit.
+
+on:
+  push:
+    branches: [main]
+    paths: ['action.yml', '.github/workflows/action-test.yml']
+  pull_request:
+    branches: [main]
+    paths: ['action.yml', '.github/workflows/action-test.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  vulnerable-spec:
+    name: Findings fail the step (exit 1) and the SARIF is written
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run the action on an intentionally vulnerable spec
+        id: guardrail
+        uses: ./
+        continue-on-error: true
+        with:
+          spec: test/fixtures/petstore-vulnerable.json
+          static-only: true
+          fail-on: high
+          upload-sarif: false # do not pollute this repository's Code Scanning
+          headers: |
+            Authorization: Bearer not-a-real-token with spaces
+            X-Request-Source: action-test
+
+      - name: Check outputs
+        env:
+          OUTCOME: ${{ steps.guardrail.outcome }}
+          EXIT_CODE: ${{ steps.guardrail.outputs.exit-code }}
+          REPORT: ${{ steps.guardrail.outputs.report-path }}
+          TOTAL: ${{ steps.guardrail.outputs.total }}
+          CRITICAL: ${{ steps.guardrail.outputs.critical }}
+        run: |
+          echo "outcome=$OUTCOME exit-code=$EXIT_CODE report=$REPORT total=$TOTAL critical=$CRITICAL"
+          [ "$OUTCOME" = "failure" ] || { echo "Expected the action step to fail"; exit 1; }
+          [ "$EXIT_CODE" = "1" ] || { echo "Expected exit code 1, got '$EXIT_CODE'"; exit 1; }
+          [ -f "$REPORT" ] || { echo "SARIF report not found at '$REPORT'"; exit 1; }
+          [ "$(basename "$REPORT")" = "guardrail.sarif" ] || { echo "Unexpected default report name"; exit 1; }
+          [ "${TOTAL:-0}" -gt 0 ] || { echo "Expected findings in the counts"; exit 1; }
+          node -e '
+            const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+            if (s.version !== "2.1.0" || !s.runs?.[0]?.results?.length) {
+              console.error("Invalid or empty SARIF output"); process.exit(1);
+            }
+            console.log(`SARIF OK: ${s.runs[0].results.length} results`);
+          ' "$REPORT"
+
+  clean-spec:
+    name: A clean spec passes (exit 0) with JSON output
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run the action on a spec without critical findings
+        id: guardrail
+        uses: ./
+        with:
+          spec: test/fixtures/auth-enforced.json
+          static-only: true
+          fail-on: critical
+          format: json
+          output: reports/guardrail.json
+
+      - name: Check outputs
+        env:
+          EXIT_CODE: ${{ steps.guardrail.outputs.exit-code }}
+          REPORT: ${{ steps.guardrail.outputs.report-path }}
+          CRITICAL: ${{ steps.guardrail.outputs.critical }}
+        run: |
+          echo "exit-code=$EXIT_CODE report=$REPORT critical=$CRITICAL"
+          [ "$EXIT_CODE" = "0" ] || { echo "Expected exit code 0, got '$EXIT_CODE'"; exit 1; }
+          [ -f "$REPORT" ] || { echo "JSON report not found at '$REPORT'"; exit 1; }
+          [ "$CRITICAL" = "0" ] || { echo "Expected 0 critical findings, got '$CRITICAL'"; exit 1; }

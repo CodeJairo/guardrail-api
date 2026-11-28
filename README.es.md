@@ -108,7 +108,9 @@ Sin `--output`, los formatos JSON, Markdown, HTML y SARIF se imprimen por la sal
 
 ## Uso en CI
 
-### GitHub Actions con Code Scanning
+### GitHub Action
+
+La action oficial ejecuta la auditoría, sube el reporte SARIF a GitHub Code Scanning y hace fallar el job con el [código de salida](#códigos-de-salida) del CLI:
 
 ```yaml
 name: API Security
@@ -123,32 +125,70 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      security-events: write # requerido por upload-sarif
+      security-events: write # requerido para subir el SARIF a Code Scanning
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: CodeJairo/guardrail-api@v2
         with:
-          node-version: 22
+          spec: ./docs/openapi.yaml
+          fail-on: high
+```
 
-      - name: Audit API contract
-        run: |
-          npx --yes guardrail-api@2 audit \
-            --spec ./docs/openapi.yaml \
-            --fail-on high \
-            --format sarif \
-            --output results.sarif
+Para añadir pruebas dinámicas contra un entorno de staging, pasa el target y las credenciales desde secretos (un `Clave: Valor` por línea; los valores se enmascaran en el log):
 
-      - name: Upload to GitHub Code Scanning
-        if: always()
-        uses: github/codeql-action/upload-sarif@v3
+```yaml
+      - uses: CodeJairo/guardrail-api@v2
         with:
-          sarif_file: results.sarif
+          spec: ./docs/openapi.yaml
+          target: https://staging.example.com
+          fail-on: high
+          headers: |
+            Authorization: Bearer ${{ secrets.STAGING_API_TOKEN }}
+```
+
+| Input | Por defecto | Descripción |
+| :--- | :--- | :--- |
+| `spec` | (obligatorio) | Especificación OpenAPI/Swagger, ruta local o URL. |
+| `target` | | URL base de la API en ejecución para las pruebas dinámicas. |
+| `fail-on` | el del CLI (`critical`) | `critical` \| `high` \| `medium` \| `low` \| `info`. |
+| `format` | `sarif` | `sarif` \| `json` \| `markdown` \| `html` \| `console`. |
+| `output` | `guardrail.<ext>` | Archivo del reporte (`guardrail.sarif` para SARIF). |
+| `config` | | Archivo de configuración (`.guardrailrc.json` se detecta automáticamente). |
+| `baseline` | | Archivo baseline: solo los hallazgos nuevos cuentan para `fail-on`. |
+| `static-only` | `false` | Ejecuta solo las reglas estáticas. |
+| `headers` | | Headers extra para las pruebas dinámicas, un `Clave: Valor` por línea. |
+| `allow-destructive` | `false` | Envía también pruebas `POST`/`PUT`/`PATCH`/`DELETE` (solo entornos desechables). |
+| `timeout` | | Timeout por petición en ms. |
+| `version` | `2` | Versión o rango npm de `guardrail-api` a ejecutar. |
+| `upload-sarif` | `true` | Sube el reporte a Code Scanning cuando `format` es `sarif`. |
+| `working-directory` | `.` | Directorio de ejecución. Mantén la raíz del repositorio para que las ubicaciones del SARIF se resuelvan. |
+
+| Output | Descripción |
+| :--- | :--- |
+| `exit-code` | `0` aprobado, `1` hallazgos iguales o superiores a `fail-on`, `2` el análisis no es confiable. |
+| `report-path` | Ruta absoluta del archivo de reporte. |
+| `total`, `critical`, `high`, `medium`, `low` | Conteo de hallazgos (formatos SARIF y JSON). |
+
+- La action ejecuta `npx guardrail-api@<version>` y no necesita compilar nada. Si el runner no tiene Node.js 20+, instala Node 22 con `actions/setup-node`.
+- El SARIF se sube aunque la auditoría falle; después el job falla con el código de salida del CLI. Usa `continue-on-error: true` y el output `exit-code` si prefieres decidir tú.
+- `@v2` sigue la última versión `2.x`. Fija un tag completo (`@v2.1.0`) o un SHA de commit para builds totalmente reproducibles.
+
+### Otros sistemas de CI
+
+Cualquier CI con Node.js 20+ puede ejecutar el CLI directamente:
+
+```bash
+npx --yes guardrail-api@2 audit \
+  --spec ./docs/openapi.yaml \
+  --fail-on high \
+  --format sarif \
+  --output results.sarif
 ```
 
 - Fija la versión mayor (`guardrail-api@2`) para que una futura versión mayor no rompa tu pipeline sin aviso.
-- Ejecútala desde la raíz del repositorio: las rutas del SARIF son relativas a ella, y así GitHub enlaza cada alerta con la línea correcta de tu especificación.
-- Para añadir pruebas dinámicas contra un entorno de staging, agrega `--target` y pasa el token desde un secreto: `-H "Authorization: Bearer ${{ secrets.STAGING_API_TOKEN }}"`.
+- Ejecútalo desde la raíz del repositorio: las rutas del SARIF son relativas a ella, y así las herramientas de code scanning enlazan cada alerta con la línea correcta de tu especificación.
+- Para añadir pruebas dinámicas, agrega `--target` y pasa el token desde un secreto: `-H "Authorization: Bearer $STAGING_API_TOKEN"`.
 
 ### Adopción en una API existente
 

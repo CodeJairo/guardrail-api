@@ -108,7 +108,9 @@ Without `--output`, JSON, Markdown, HTML and SARIF are printed to stdout. With t
 
 ## Using it in CI
 
-### GitHub Actions with Code Scanning
+### GitHub Action
+
+The official action runs the audit, uploads the SARIF report to GitHub Code Scanning and fails the job with the CLI's [exit code](#exit-codes):
 
 ```yaml
 name: API Security
@@ -123,32 +125,70 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      security-events: write # required by upload-sarif
+      security-events: write # required to upload SARIF to Code Scanning
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: CodeJairo/guardrail-api@v2
         with:
-          node-version: 22
+          spec: ./docs/openapi.yaml
+          fail-on: high
+```
 
-      - name: Audit API contract
-        run: |
-          npx --yes guardrail-api@2 audit \
-            --spec ./docs/openapi.yaml \
-            --fail-on high \
-            --format sarif \
-            --output results.sarif
+To add dynamic probes against a staging environment, pass the target and the credentials from secrets (one `Key: Value` per line; values are masked in the log):
 
-      - name: Upload to GitHub Code Scanning
-        if: always()
-        uses: github/codeql-action/upload-sarif@v3
+```yaml
+      - uses: CodeJairo/guardrail-api@v2
         with:
-          sarif_file: results.sarif
+          spec: ./docs/openapi.yaml
+          target: https://staging.example.com
+          fail-on: high
+          headers: |
+            Authorization: Bearer ${{ secrets.STAGING_API_TOKEN }}
+```
+
+| Input | Default | Description |
+| :--- | :--- | :--- |
+| `spec` | (required) | OpenAPI/Swagger spec, local path or URL. |
+| `target` | | Base URL of the running API for dynamic probes. |
+| `fail-on` | CLI default (`critical`) | `critical` \| `high` \| `medium` \| `low` \| `info`. |
+| `format` | `sarif` | `sarif` \| `json` \| `markdown` \| `html` \| `console`. |
+| `output` | `guardrail.<ext>` | Report file (`guardrail.sarif` for SARIF). |
+| `config` | | Config file (`.guardrailrc.json` is picked up automatically). |
+| `baseline` | | Baseline file: only new findings count toward `fail-on`. |
+| `static-only` | `false` | Run only the static rules. |
+| `headers` | | Extra headers for dynamic probes, one `Key: Value` per line. |
+| `allow-destructive` | `false` | Also send `POST`/`PUT`/`PATCH`/`DELETE` probes (disposable environments only). |
+| `timeout` | | Per-request timeout in ms. |
+| `version` | `2` | npm version or range of `guardrail-api` to run. |
+| `upload-sarif` | `true` | Upload the report to Code Scanning when `format` is `sarif`. |
+| `working-directory` | `.` | Where to run. Keep the repository root so SARIF locations resolve. |
+
+| Output | Description |
+| :--- | :--- |
+| `exit-code` | `0` passed, `1` findings at or above `fail-on`, `2` the scan could not be trusted. |
+| `report-path` | Absolute path of the report file. |
+| `total`, `critical`, `high`, `medium`, `low` | Finding counts (SARIF and JSON formats). |
+
+- The action runs `npx guardrail-api@<version>` and needs no build step. If the runner has no Node.js 20+, it installs Node 22 with `actions/setup-node`.
+- The SARIF report is uploaded even when the audit fails; the job then fails with the CLI's exit code. Use `continue-on-error: true` and the `exit-code` output to decide yourself.
+- `@v2` follows the latest `2.x` release. Pin a full tag (`@v2.1.0`) or a commit SHA for fully reproducible builds.
+
+### Other CI systems
+
+Any CI with Node.js 20+ can run the CLI directly:
+
+```bash
+npx --yes guardrail-api@2 audit \
+  --spec ./docs/openapi.yaml \
+  --fail-on high \
+  --format sarif \
+  --output results.sarif
 ```
 
 - Pin the major version (`guardrail-api@2`) so a future major release cannot break your pipeline unexpectedly.
-- Run it from the repository root: SARIF paths are relative to it, which lets GitHub link each alert to the right line of your spec.
-- To add dynamic probes against a staging environment, add `--target` and pass the token from a secret: `-H "Authorization: Bearer ${{ secrets.STAGING_API_TOKEN }}"`.
+- Run it from the repository root: SARIF paths are relative to it, which lets code scanning tools link each alert to the right line of your spec.
+- To add dynamic probes, add `--target` and pass the token from a secret: `-H "Authorization: Bearer $STAGING_API_TOKEN"`.
 
 ### Adopting it on an existing API
 
