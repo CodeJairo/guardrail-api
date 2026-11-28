@@ -312,6 +312,8 @@ writeFileSync('results.sarif', generateSarifReport(report));
 process.exitCode = determineExitCode(report, 'HIGH');
 ```
 
+The CLI itself is available as `guardrail-api/cli` (`createCli`, `runCli`). Importing them from the root entry still works but is deprecated and will be removed in 3.0.
+
 ---
 
 ## Limitations
