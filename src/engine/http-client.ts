@@ -110,7 +110,7 @@ export function createHttpClient(options: CreateHttpClientOptions): DynamicHttpC
     baseURL: normalizedBaseUrl,
     timeout,
     headers: {
-      'User-Agent': 'Guardrail-API-Security-Scanner/1.0',
+      'User-Agent': 'Guardrail-API-Security-Scanner/2.0',
     },
     validateStatus: () => true, // capture all status codes (including 4xx and 5xx)
   });
