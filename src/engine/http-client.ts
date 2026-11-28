@@ -1,3 +1,5 @@
+import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
 import type {
   DynamicHttpClient,
   DynamicRequestConfig,
@@ -265,6 +267,91 @@ function collectHeaders(response: Response): { headers: Record<string, string>; 
   return { headers, setCookies };
 }
 
+/**
+ * Methods the WHATWG fetch spec forbids (undici throws "method is unsupported"). A scanner
+ * still needs TRACE/TRACK to detect Cross-Site Tracing, so they go through node:http.
+ */
+const FETCH_FORBIDDEN_METHODS = new Set(['TRACE', 'TRACK']);
+
+interface RawResult {
+  status: number;
+  statusText: string;
+  headers: Record<string, string>;
+  setCookies: string[];
+  text: string;
+  truncated: boolean;
+}
+
+/** Minimal node:http(s) request with the same guarantees as the fetch path (timeout, size cap). */
+function nodeHttpRequest(
+  url: string,
+  method: string,
+  headers: Headers,
+  timeoutMs: number,
+  maxBytes: number
+): Promise<RawResult> {
+  return new Promise((resolve, reject) => {
+    const target = new URL(url);
+    const send = target.protocol === 'https:' ? httpsRequest : httpRequest;
+    const outgoing: Record<string, string> = {};
+    headers.forEach((value, name) => {
+      outgoing[name] = value;
+    });
+
+    const req = send(target, { method, headers: outgoing }, (res) => {
+      const chunks: Buffer[] = [];
+      let size = 0;
+      let truncated = false;
+      res.on('data', (chunk: Buffer) => {
+        if (truncated) return;
+        if (size + chunk.length > maxBytes) {
+          chunks.push(chunk.subarray(0, maxBytes - size));
+          size = maxBytes;
+          truncated = true;
+          res.destroy();
+          finish();
+          return;
+        }
+        chunks.push(chunk);
+        size += chunk.length;
+      });
+      res.on('end', finish);
+      res.on('error', (err) => (truncated ? undefined : reject(err)));
+
+      let done = false;
+      function finish() {
+        if (done) return;
+        done = true;
+        const collected: Record<string, string> = {};
+        for (const [name, value] of Object.entries(res.headers)) {
+          if (name === 'set-cookie' || value === undefined) continue;
+          collected[name] = Array.isArray(value) ? value.join(', ') : value;
+        }
+        const setCookies = res.headers['set-cookie'] ?? [];
+        if (setCookies.length > 0) collected['set-cookie'] = setCookies.join(', ');
+        resolve({
+          status: res.statusCode ?? 0,
+          statusText: res.statusMessage ?? '',
+          headers: collected,
+          setCookies,
+          text: Buffer.concat(chunks, size).toString('utf8'),
+          truncated,
+        });
+      }
+    });
+
+    if (timeoutMs > 0) {
+      req.setTimeout(timeoutMs, () => {
+        const err = new Error(`timeout of ${timeoutMs}ms exceeded`) as Error & { code: string };
+        err.code = 'ETIMEDOUT';
+        req.destroy(err);
+      });
+    }
+    req.on('error', reject);
+    req.end();
+  });
+}
+
 function parseBody(text: string, truncated: boolean, contentType: string | undefined): any {
   if (!text || truncated || !/\bjson\b/i.test(contentType ?? '')) return text;
   try {
@@ -329,6 +416,32 @@ export function createHttpClient(options: CreateHttpClientOptions): DynamicHttpC
 
       stats.sent++;
       let response: DynamicResponse<T>;
+
+      if (FETCH_FORBIDDEN_METHODS.has(method)) {
+        try {
+          const raw = await nodeHttpRequest(url, method, headers, requestTimeout, maxResponseBytes);
+          response = {
+            status: raw.status,
+            statusText: raw.statusText,
+            headers: raw.headers,
+            data: parseBody(raw.text, raw.truncated, raw.headers['content-type']),
+            setCookies: raw.setCookies,
+            bodyTruncated: raw.truncated,
+          };
+        } catch (err) {
+          const code = extractErrorCode(err);
+          stats.networkErrors++;
+          if (code !== undefined && TIMEOUT_CODES.has(code)) {
+            stats.timeouts++;
+            throw new HttpTimeoutError(requestTimeout, err);
+          }
+          throw new HttpNetworkError(code ?? (err as Error).message, { code, cause: err });
+        }
+        recordStatus(response.status);
+        if (validateStatus && !validateStatus(response.status)) throw new HttpStatusError(response);
+        return response;
+      }
+
       try {
         const res = await fetch(url, {
           method,

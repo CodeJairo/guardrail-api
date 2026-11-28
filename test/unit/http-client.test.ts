@@ -201,6 +201,41 @@ describe('fetch-based HTTP client', () => {
     expect(isNetworkError(err)).toBe(false);
     expect(client.getStats().sent).toBe(0);
   });
+
+  it('sends TRACE (forbidden by fetch) through node:http with the same header handling', async () => {
+    const client = createHttpClient({
+      baseUrl: server.baseUrl,
+      customHeaders: { Authorization: 'Bearer secret', 'X-Trace': 't1' },
+      allowDestructive: true,
+    });
+    server.requests.length = 0;
+
+    const res = await client.request({ method: 'trace', url: '/headers', withoutCredentials: true });
+    expect(res.status).toBe(204);
+    expect(res.headers['x-multi']).toBe('a, b');
+    expect(res.setCookies).toHaveLength(2);
+
+    const [trace] = server.requests;
+    expect(trace.method).toBe('TRACE');
+    expect(trace.headers['user-agent']).toBe(USER_AGENT);
+    expect(trace.headers['x-trace']).toBe('t1');
+    expect(trace.headers.authorization).toBeUndefined();
+    expect(client.getStats()).toMatchObject({ sent: 1, responded: 1, statusCodes: { '204': 1 } });
+  });
+
+  it('keeps safe mode, timeouts and network errors for TRACE', async () => {
+    const safe = createHttpClient({ baseUrl: server.baseUrl });
+    await expect(safe.request({ method: 'trace', url: '/' })).rejects.toThrow(/safe mode/);
+
+    const slow = createHttpClient({ baseUrl: server.baseUrl, allowDestructive: true });
+    const timeout = await slow.request({ method: 'trace', url: '/slow', timeout: 50 }).catch((e) => e);
+    expect(isTimeoutError(timeout)).toBe(true);
+
+    const refused = createHttpClient({ baseUrl: await unusedBaseUrl(), allowDestructive: true });
+    const err = await refused.request({ method: 'trace', url: '/' }).catch((e) => e);
+    expect(isNetworkError(err)).toBe(true);
+    expect(describeNetworkError(err)).toBe('ECONNREFUSED');
+  });
 });
 
 describe('buildRequestUrl', () => {
