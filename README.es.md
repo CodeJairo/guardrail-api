@@ -259,7 +259,7 @@ Cada hallazgo incluye las categorías del [OWASP API Security Top 10 (2023)](htt
 
 ### Reglas estáticas
 
-- <a id="st-001"></a>**ST-001 · Missing Authentication Scheme.** Reporta las operaciones que no declaran ningún requisito de seguridad, ni en la propia operación ni a nivel global. No se reportan las operaciones con `security: []` explícito (una decisión documentada de que sean públicas) ni los preflight `OPTIONS`.
+- <a id="st-001"></a>**ST-001 · Missing Authentication Scheme.** Reporta las operaciones que no declaran ningún requisito de seguridad, ni en la propia operación ni a nivel global. No se reportan las operaciones con `security: []` explícito (una decisión documentada de que sean públicas) ni los preflight `OPTIONS`, ni los endpoints de arranque de la autenticación (`/login`, `/register`, `/token`…), que deben ser públicos.
 - <a id="st-002"></a>**ST-002 · Strict Parameter & Schema Validation.** Revisa parámetros y cuerpos de petición, recorriendo `properties`, `items`, `allOf`/`oneOf`/`anyOf` y `additionalProperties`, con protección contra referencias circulares. Para mantener el ruido bajo:
   - **Parámetro sin tipo** (Medium): un hallazgo por cada parámetro sin tipo ni schema.
   - **Entradas sin límites** (Low): como máximo **un hallazgo por operación**, que lista las cadenas sin `maxLength`/`pattern`/`enum`/`format` y los números sin `minimum`/`maximum`, incluidas las propiedades del body con su ruta JSON (p. ej. `body.address.zip`).
@@ -278,7 +278,7 @@ Los hallazgos de ST-004, ST-005 y ST-007 incluyen un JSON Pointer en `details.sp
 ### Reglas dinámicas
 
 - <a id="dy-001"></a>**DY-001 · Missing Authentication Enforcement.** Llama a cada operación protegida sin credenciales. Una respuesta `2xx` se reporta como una omisión de autenticación Critical. Las respuestas `404`/`405` y los errores de red se registran como inconclusos en `coverage.inconclusive`.
-- <a id="dy-002"></a>**DY-002 · Security Headers Validation.** Revisa `X-Content-Type-Options: nosniff`, `Strict-Transport-Security`, `X-Frame-Options` o `frame-ancestors` en la CSP, `Content-Security-Policy`, y la exposición de versiones en `X-Powered-By` y `Server`.
+- <a id="dy-002"></a>**DY-002 · Security Headers Validation.** Revisa `X-Content-Type-Options: nosniff`, `Strict-Transport-Security` (solo en targets HTTPS: los navegadores la ignoran sobre HTTP), `X-Frame-Options` o `frame-ancestors` en la CSP, `Content-Security-Policy`, y la exposición de versiones en `X-Powered-By` y `Server`.
 - <a id="dy-003"></a>**DY-003 · CORS Misconfiguration Check.** Envía `Origin: https://malicious-domain.com` y detecta orígenes reflejados (Critical si van con `Access-Control-Allow-Credentials: true`), comodines con credenciales y comodines en endpoints autenticados.
 - <a id="dy-004"></a>**DY-004 · Input Validation Fuzzing & Error Handling.** Envía tipos inválidos y caracteres especiales en la ruta, la query y el body. Reporta las operaciones que responden `500` en lugar de un `400`/`422` controlado.
 

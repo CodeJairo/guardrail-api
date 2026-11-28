@@ -259,7 +259,7 @@ Every finding carries its rule's [OWASP API Security Top 10 (2023)](https://owas
 
 ### Static rules
 
-- <a id="st-001"></a>**ST-001 · Missing Authentication Scheme.** Reports operations that declare no security requirement, neither on the operation nor globally. Operations with an explicit `security: []` (a documented choice to be public) and `OPTIONS` preflights are not reported.
+- <a id="st-001"></a>**ST-001 · Missing Authentication Scheme.** Reports operations that declare no security requirement, neither on the operation nor globally. Operations with an explicit `security: []` (a documented choice to be public) and `OPTIONS` preflights are not reported, nor are authentication bootstrap endpoints (`/login`, `/register`, `/token`…), which must be public.
 - <a id="st-002"></a>**ST-002 · Strict Parameter & Schema Validation.** Inspects parameters and request bodies, recursing into `properties`, `items`, `allOf`/`oneOf`/`anyOf` and `additionalProperties`, with protection against circular references. To keep noise low:
   - **Untyped parameter** (Medium): one finding per parameter without a type or schema.
   - **Unbounded inputs** (Low): at most **one finding per operation**, listing strings without `maxLength`/`pattern`/`enum`/`format` and numbers without `minimum`/`maximum`, including body properties by JSON path (e.g. `body.address.zip`).
@@ -278,7 +278,7 @@ Findings of ST-004, ST-005 and ST-007 carry a JSON Pointer in `details.specPoint
 ### Dynamic rules
 
 - <a id="dy-001"></a>**DY-001 · Missing Authentication Enforcement.** Calls each secured operation without credentials. A `2xx` response is reported as a Critical authentication bypass. `404`/`405` responses and network errors are recorded as inconclusive in `coverage.inconclusive`.
-- <a id="dy-002"></a>**DY-002 · Security Headers Validation.** Checks `X-Content-Type-Options: nosniff`, `Strict-Transport-Security`, `X-Frame-Options` or CSP `frame-ancestors`, `Content-Security-Policy`, and version disclosure in `X-Powered-By` and `Server`.
+- <a id="dy-002"></a>**DY-002 · Security Headers Validation.** Checks `X-Content-Type-Options: nosniff`, `Strict-Transport-Security` (HTTPS targets only: browsers ignore it over HTTP), `X-Frame-Options` or CSP `frame-ancestors`, `Content-Security-Policy`, and version disclosure in `X-Powered-By` and `Server`.
 - <a id="dy-003"></a>**DY-003 · CORS Misconfiguration Check.** Sends `Origin: https://malicious-domain.com` and detects reflected origins (Critical when combined with `Access-Control-Allow-Credentials: true`), wildcards with credentials and wildcards on authenticated endpoints.
 - <a id="dy-004"></a>**DY-004 · Input Validation Fuzzing & Error Handling.** Sends invalid types and special characters in path, query and body. Reports operations that answer `500` instead of a controlled `400`/`422`.
 

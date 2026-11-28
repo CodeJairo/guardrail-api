@@ -44,9 +44,12 @@ export const securityHeadersRule: DynamicRule = {
         });
       }
 
-      // 2. Strict-Transport-Security (HSTS)
+      // 2. Strict-Transport-Security (HSTS). Browsers ignore HSTS received over plain HTTP
+      // (RFC 6797 §7.2), so it is only meaningful on HTTPS targets; plaintext transport
+      // itself is covered by ST-004.
+      const isHttpsTarget = context.targetUrl.toLowerCase().startsWith('https://');
       const hsts = headers['strict-transport-security'];
-      if (!hsts) {
+      if (isHttpsTarget && !hsts) {
         findings.push({
           ruleId: 'DY-002',
           title: 'Missing Strict-Transport-Security (HSTS) Header',

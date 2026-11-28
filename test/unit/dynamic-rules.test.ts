@@ -52,8 +52,27 @@ describe('Dynamic Security Rules', () => {
 
     const titles = findings.map((f) => f.title);
     expect(titles).toContain('Missing or Invalid X-Content-Type-Options Header');
-    expect(titles).toContain('Missing Strict-Transport-Security (HSTS) Header');
     expect(titles).toContain('Information Disclosure via X-Powered-By Header');
+    // HSTS is ignored by browsers over plain HTTP (RFC 6797 §7.2): not reported for http targets
+    expect(titles).not.toContain('Missing Strict-Transport-Security (HSTS) Header');
+  });
+
+  it('DY-002: reports missing HSTS only on HTTPS targets', async () => {
+    // Stub client: same response headers, but the audited target is HTTPS
+    const client = {
+      baseUrl: 'https://api.example.com',
+      allowDestructive: false,
+      request: async () => ({ status: 200, statusText: 'OK', headers: {}, data: {} }),
+      getStats: () => ({ sent: 1, responded: 1, networkErrors: 0, timeouts: 0, statusCodes: { '200': 1 } }),
+    } as any;
+
+    const findings = await securityHeadersRule.run({
+      spec,
+      targetUrl: 'https://api.example.com',
+      client,
+    });
+
+    expect(findings.map((f) => f.title)).toContain('Missing Strict-Transport-Security (HSTS) Header');
   });
 
   it('DY-003: should detect CORS origin reflection with credentials', async () => {

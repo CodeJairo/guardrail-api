@@ -60,7 +60,8 @@ function matchKeyword(pathLower: string, keywords: string[]): string | undefined
   });
 }
 
-function isAuthFlowPath(pathLower: string): boolean {
+/** True for authentication bootstrap paths (login, signup, token…), which must be public. */
+export function isAuthFlowPath(pathLower: string): boolean {
   return pathLower.split('/').some((segment) => AUTH_FLOW_SEGMENTS.has(segment));
 }
 

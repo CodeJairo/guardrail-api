@@ -112,10 +112,11 @@ describe('ST-001 / ST-003 false-positive guards', () => {
   };
   const spec = normalizeSpec(raw, raw);
 
-  it('ST-001 skips explicit `security: []` operations and OPTIONS preflight', () => {
+  it('ST-001 skips explicit `security: []` operations, OPTIONS preflight and auth bootstrap endpoints', () => {
     const findings = missingAuthRule.run({ spec, specPath: 'inline' }) as Finding[];
     const flagged = findings.filter((f) => f.path).map((f) => `${f.method} ${f.path}`).sort();
-    expect(flagged).toEqual(['POST /login', 'POST /users']);
+    // POST /login has no `security: []` but must be public (shared exclusion with ST-003)
+    expect(flagged).toEqual(['POST /users']);
   });
 
   it('ST-003 ignores auth bootstrap endpoints and tiers generic resource keywords', () => {

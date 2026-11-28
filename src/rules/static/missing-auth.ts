@@ -1,4 +1,5 @@
 import type { Finding, StaticContext, StaticRule } from '../types.js';
+import { isAuthFlowPath } from './unprotected-endpoints.js';
 
 export const missingAuthRule: StaticRule = {
   id: 'ST-001',
@@ -30,8 +31,10 @@ export const missingAuthRule: StaticRule = {
       // Neither is a missing requirement; sensitive public endpoints are still covered by ST-003.
       const explicitlyPublic = Array.isArray(op.rawOperation?.security) && op.rawOperation.security.length === 0;
       const isPreflight = op.method === 'options';
+      // Login, signup, token… must be reachable without credentials (shared with ST-003).
+      const isAuthBootstrap = isAuthFlowPath(op.path.toLowerCase());
 
-      if (!isSecured && !explicitlyPublic && !isPreflight) {
+      if (!isSecured && !explicitlyPublic && !isPreflight && !isAuthBootstrap) {
         findings.push({
           ruleId: 'ST-001',
           title: 'Operation Missing Authentication Requirement',
