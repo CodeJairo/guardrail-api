@@ -7,6 +7,10 @@ export interface GuardrailConfig {
   targetUrl?: string;
   timeout?: number;
   customHeaders?: Record<string, string>;
+  /** Allow POST/PUT/PATCH/DELETE dynamic probes. Only use against disposable environments. */
+  allowDestructive?: boolean;
+  /** Extra header names that carry credentials (stripped from unauthenticated probes). */
+  credentialHeaders?: string[];
   ignore?: {
     endpoints?: string[];
     rules?: string[];

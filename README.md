@@ -54,6 +54,10 @@ guardrail-api audit \
   --fail-on high
 ```
 
+> 🔒 **Modo seguro por defecto:** las pruebas dinámicas solo envían `GET`, `HEAD` y `OPTIONS`. Las operaciones que modifican estado se omiten y se listan en el reporte (`dynamicScope.skippedOperations`). Para incluirlas usa `--allow-destructive`, **únicamente contra un entorno desechable**.
+>
+> Las cabeceras pasadas con `-H` (p. ej. un token) se usan en las peticiones normales, pero se eliminan automáticamente de los probes de autenticación (DY-001), de modo que un endpoint bien protegido no genere falsos positivos.
+
 ### 3. Exportar Reportes (JSON, Markdown, HTML, SARIF)
 ```bash
 # Reporte estándar SARIF para GitHub Code Scanning
@@ -91,9 +95,14 @@ Puedes crear un archivo `.guardrailrc.json` en la raíz de tu proyecto para igno
   "customHeaders": {
     "X-Internal-Audit": "true"
   },
-  "timeout": 8000
+  "timeout": 8000,
+  "allowDestructive": false,
+  "credentialHeaders": ["X-Auth-Token"]
 }
 ```
+
+- `allowDestructive`: equivalente a `--allow-destructive`.
+- `credentialHeaders`: cabeceras adicionales que contienen credenciales. Se eliminan de los probes no autenticados (DY-001), junto con `Authorization`, `Cookie`, `Proxy-Authorization`, `X-API-Key` y las cabeceras `apiKey` declaradas en `securitySchemes`.
 
 El CLI detecta automáticamente `.guardrailrc.json` en el directorio de trabajo, o puedes indicar una ruta con `--config <path>`.
 
@@ -107,6 +116,7 @@ El CLI detecta automáticamente `.guardrailrc.json` en el directorio de trabajo,
 | `-t, --target <url>` | URL base de la API en ejecución para las pruebas dinámicas. | `spec.servers[0]` |
 | `--static-only` | Ejecutar únicamente análisis estático del contrato. | `false` |
 | `--dynamic-only` | Ejecutar únicamente pruebas dinámicas contra el target. | `false` |
+| `--allow-destructive` | Incluir probes con `POST`/`PUT`/`PATCH`/`DELETE` (pueden crear, modificar o borrar datos). Solo contra entornos desechables. | `false` |
 | `--fail-on <severity>` | Nivel mínimo de severidad para retornar código de salida `1`: `critical`, `high`, `medium`, `low`, `info`. | `critical` |
 | `-f, --format <format>` | Formato de salida: `console`, `json`, `markdown`, `html`. | `console` |
 | `-o, --output <path>` | Guardar el informe generado en la ruta indicada. | - |

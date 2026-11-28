@@ -14,6 +14,10 @@ export function createAuditCommand(): Command {
     .option('--static-only', 'Run only static specification analysis', false)
     .option('--dynamic-only', 'Run only dynamic API security testing', false)
     .option(
+      '--allow-destructive',
+      'Also send POST/PUT/PATCH/DELETE probes (may create, modify or delete data). Use only against disposable environments'
+    )
+    .option(
       '--fail-on <severity>',
       'Minimum severity level to trigger exit code 1 (critical, high, medium, low, info)'
     )
@@ -65,6 +69,16 @@ export function createAuditCommand(): Command {
           }
         }
 
+        const allowDestructive = Boolean(options.allowDestructive ?? config?.allowDestructive);
+        if (allowDestructive && !options.staticOnly) {
+          console.error(
+            pc.yellow(
+              '⚠️  Destructive mode enabled: dynamic probes will send POST/PUT/PATCH/DELETE requests ' +
+                'that may create, modify or delete data on the target.'
+            )
+          );
+        }
+
         if (format === 'console' && !options.output) {
           console.log(pc.cyan('🔍 Starting Guardrail API Security Audit...'));
         }
@@ -76,6 +90,7 @@ export function createAuditCommand(): Command {
           dynamicOnly: Boolean(options.dynamicOnly),
           timeout: options.timeout ? parseInt(options.timeout, 10) : undefined,
           customHeaders,
+          allowDestructive,
           config: config || undefined,
         });
 

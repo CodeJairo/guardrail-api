@@ -1,5 +1,5 @@
 import { parseAndNormalizeSpec } from '../parser/index.js';
-import { createHttpClient } from './http-client.js';
+import { collectCredentialHeaderNames, createHttpClient, isSafeMethod } from './http-client.js';
 import { getDynamicRules, getStaticRules } from '../rules/registry.js';
 import type { Finding, Severity } from '../rules/types.js';
 import type { GuardrailConfig } from '../config/loader.js';
@@ -11,7 +11,16 @@ export interface AuditOptions {
   dynamicOnly?: boolean;
   timeout?: number;
   customHeaders?: Record<string, string>;
+  /** Allow POST/PUT/PATCH/DELETE dynamic probes. Defaults to false (safe mode). */
+  allowDestructive?: boolean;
   config?: GuardrailConfig;
+}
+
+export interface DynamicScope {
+  /** 'safe' only sends GET/HEAD/OPTIONS; 'destructive' also sends state-changing methods. */
+  mode: 'safe' | 'destructive';
+  /** Operations excluded from dynamic probing because of safe mode. */
+  skippedOperations: Array<{ method: string; path: string }>;
 }
 
 export interface AuditSummary {
@@ -34,6 +43,8 @@ export interface AuditReport {
   totalOperations: number;
   findings: Finding[];
   summary: AuditSummary;
+  /** Present only when dynamic analysis ran. */
+  dynamicScope?: DynamicScope;
 }
 
 export async function runAudit(options: AuditOptions): Promise<AuditReport> {
@@ -76,12 +87,29 @@ export async function runAudit(options: AuditOptions): Promise<AuditReport> {
   const effectiveTimeout = options.timeout ?? options.config?.timeout ?? 5000;
   const targetUrl = options.targetUrl ?? options.config?.targetUrl ?? spec.servers[0];
 
+  const allowDestructive = options.allowDestructive ?? options.config?.allowDestructive ?? false;
+  let dynamicScope: DynamicScope | undefined;
+
   if (!options.staticOnly && targetUrl) {
     const client = createHttpClient({
       baseUrl: targetUrl,
       timeout: effectiveTimeout,
       customHeaders: mergedHeaders,
+      credentialHeaderNames: collectCredentialHeaderNames(
+        spec.securitySchemes,
+        options.config?.credentialHeaders
+      ),
+      allowDestructive,
     });
+
+    dynamicScope = {
+      mode: allowDestructive ? 'destructive' : 'safe',
+      skippedOperations: allowDestructive
+        ? []
+        : spec.operations
+            .filter((op) => !isSafeMethod(op.method))
+            .map((op) => ({ method: op.method.toUpperCase(), path: op.path })),
+    };
 
     const dynamicRules = getDynamicRules();
     for (const rule of dynamicRules) {
@@ -144,6 +172,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditReport> {
     totalOperations: spec.operations.length,
     findings: activeFindings,
     summary,
+    dynamicScope,
   };
 }
 

@@ -11,6 +11,14 @@ export function generateMarkdownReport(report: AuditReport): string {
   if (report.targetUrl) {
     lines.push(`**Target Base URL:** \`${report.targetUrl}\`  `);
   }
+  if (report.dynamicScope) {
+    const { mode, skippedOperations } = report.dynamicScope;
+    const scopeText =
+      mode === 'destructive'
+        ? 'destructive (all HTTP methods probed)'
+        : `safe (GET/HEAD/OPTIONS only, ${skippedOperations.length} state-changing operation(s) not probed)`;
+    lines.push(`**Dynamic Mode:** ${scopeText}  `);
+  }
   lines.push(`**Scan Timestamp:** ${report.startTime}  `);
   lines.push(`**Scan Duration:** ${report.durationMs}ms  `);
   lines.push(`**Total Operations Analyzed:** ${report.totalOperations}  `);

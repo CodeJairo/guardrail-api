@@ -77,18 +77,24 @@ export interface StaticContext {
   specPath: string;
 }
 
+export interface DynamicRequestConfig {
+  method: string;
+  url: string;
+  headers?: Record<string, string>;
+  params?: Record<string, any>;
+  data?: any;
+  validateStatus?: (status: number) => boolean;
+  timeout?: number;
+  /** Strip credential headers (Authorization, Cookie, apiKey headers...) from this request. */
+  withoutCredentials?: boolean;
+}
+
 export interface DynamicHttpClient {
   axios: AxiosInstance;
   baseUrl: string;
-  request<T = any>(config: {
-    method: string;
-    url: string;
-    headers?: Record<string, string>;
-    params?: Record<string, any>;
-    data?: any;
-    validateStatus?: (status: number) => boolean;
-    timeout?: number;
-  }): Promise<AxiosResponse<T>>;
+  /** Whether state-changing methods (POST/PUT/PATCH/DELETE) may be sent. */
+  allowDestructive: boolean;
+  request<T = any>(config: DynamicRequestConfig): Promise<AxiosResponse<T>>;
 }
 
 export interface DynamicContext {

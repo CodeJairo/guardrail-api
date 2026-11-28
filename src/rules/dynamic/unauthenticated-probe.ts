@@ -1,4 +1,4 @@
-import { buildEndpointUrl } from '../../engine/http-client.js';
+import { buildEndpointUrl, isSafeMethod } from '../../engine/http-client.js';
 import type { DynamicContext, DynamicRule, Finding } from '../types.js';
 
 export const unauthenticatedProbeRule: DynamicRule = {
@@ -10,9 +10,12 @@ export const unauthenticatedProbeRule: DynamicRule = {
     const findings: Finding[] = [];
     const { spec, client } = context;
 
-    // Filter operations that declare security
+    // Filter operations that declare security (and, in safe mode, only non state-changing ones)
     const securedOperations = spec.operations.filter(
-      (op) => op.security && op.security.length > 0
+      (op) =>
+        op.security &&
+        op.security.length > 0 &&
+        (client.allowDestructive || isSafeMethod(op.method))
     );
 
     for (const op of securedOperations) {
@@ -23,8 +26,9 @@ export const unauthenticatedProbeRule: DynamicRule = {
         const response = await client.request({
           method: op.method,
           url,
+          // Strip every credential header the user configured (-H / customHeaders)
+          withoutCredentials: true,
           headers: {
-            // Explicitly do not send Authorization header
             'Content-Type': 'application/json',
           },
           data: ['post', 'put', 'patch'].includes(op.method) ? {} : undefined,
@@ -48,8 +52,8 @@ export const unauthenticatedProbeRule: DynamicRule = {
             },
           });
         }
-      } catch (err: any) {
-        // If connection fails or timeouts, record in details if needed or let scan continue
+      } catch {
+        // If connection fails or timeouts, let scan continue
       }
     }
 

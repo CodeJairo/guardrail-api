@@ -29,7 +29,24 @@ export function printConsoleReport(report: AuditReport, failed: boolean, failThr
     console.log(`${pc.bold('Target API:')}     ${pc.green(report.targetUrl)}`);
   }
   console.log(`${pc.bold('Duration:')}       ${report.durationMs}ms`);
-  console.log(`${pc.bold('Operations:')}     ${report.totalOperations} endpoints analyzed\n`);
+  console.log(`${pc.bold('Operations:')}     ${report.totalOperations} endpoints analyzed`);
+  if (report.dynamicScope) {
+    const { mode, skippedOperations } = report.dynamicScope;
+    if (mode === 'destructive') {
+      console.log(`${pc.bold('Dynamic mode:')}   ${pc.yellow('destructive (all HTTP methods probed)')}`);
+    } else {
+      console.log(`${pc.bold('Dynamic mode:')}   ${pc.green('safe (GET/HEAD/OPTIONS only)')}`);
+      if (skippedOperations.length > 0) {
+        console.log(
+          pc.dim(
+            `                ${skippedOperations.length} state-changing operation(s) not probed. ` +
+              'Use --allow-destructive against a disposable environment to include them.'
+          )
+        );
+      }
+    }
+  }
+  console.log('');
 
   // Summary Metrics Table
   const table = new Table({

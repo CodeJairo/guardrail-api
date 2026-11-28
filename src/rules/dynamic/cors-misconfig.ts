@@ -1,4 +1,4 @@
-import { buildEndpointUrl } from '../../engine/http-client.js';
+import { buildEndpointUrl, isSafeMethod } from '../../engine/http-client.js';
 import type { DynamicContext, DynamicRule, Finding } from '../types.js';
 
 const MALICIOUS_ORIGIN = 'https://malicious-domain.com';
@@ -13,7 +13,9 @@ export const corsMisconfigRule: DynamicRule = {
     const { spec, client } = context;
 
     // Pick first available GET or POST operation or fallback to root '/'
-    const op = spec.operations.find((o) => ['get', 'post'].includes(o.method));
+    const op = spec.operations.find(
+      (o) => ['get', 'post'].includes(o.method) && (client.allowDestructive || isSafeMethod(o.method))
+    );
     const testPath = op ? buildEndpointUrl(op.path) : '/';
 
     try {

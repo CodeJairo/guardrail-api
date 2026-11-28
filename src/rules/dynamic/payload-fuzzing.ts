@@ -1,4 +1,4 @@
-import { buildEndpointUrl } from '../../engine/http-client.js';
+import { buildEndpointUrl, isSafeMethod } from '../../engine/http-client.js';
 import type { DynamicContext, DynamicRule, Finding } from '../types.js';
 
 export const payloadFuzzingRule: DynamicRule = {
@@ -10,7 +10,11 @@ export const payloadFuzzingRule: DynamicRule = {
     const findings: Finding[] = [];
     const { spec, client } = context;
 
-    for (const op of spec.operations) {
+    const operations = spec.operations.filter(
+      (op) => client.allowDestructive || isSafeMethod(op.method)
+    );
+
+    for (const op of operations) {
       const method = op.method;
       const path = op.path;
 
