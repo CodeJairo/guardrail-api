@@ -41,7 +41,7 @@ Analiza el contrato OpenAPI local o remoto:
 guardrail-api audit --spec ./swagger.json --static-only
 
 # O directamente con pnpm start
-pnpm start -- audit --spec ./swagger.yaml --static-only
+pnpm start audit --spec ./swagger.yaml --static-only
 ```
 
 ### 2. Auditoría Completa (Estática + Dinámica)

@@ -1,5 +1,12 @@
+import { createRequire } from 'node:module';
 import { Command } from 'commander';
 import { createAuditCommand } from './commands/audit.js';
+
+function readPackageVersion(): string {
+  // Works from both src/cli (tsx) and dist/cli (compiled): package.json is two levels up.
+  const require = createRequire(import.meta.url);
+  return (require('../../package.json') as { version: string }).version;
+}
 
 export function createCli(): Command {
   const program = new Command();
@@ -7,7 +14,7 @@ export function createCli(): Command {
   program
     .name('guardrail-api')
     .description('Automated API Security Testing CLI: Static OpenAPI Analysis & Dynamic Security Probes')
-    .version('1.0.0');
+    .version(readPackageVersion());
 
   program.addCommand(createAuditCommand());
 

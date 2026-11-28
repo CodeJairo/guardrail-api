@@ -37,11 +37,25 @@ jobs:
       - name: Run Vitest Suite
         run: pnpm test
 
-      - name: Run Self-Audit & Generate SARIF
+      - name: Smoke test CLI against vulnerable fixture
         if: matrix.node-version == 22
         run: |
+          set +e
           node ./bin/guardrail.js audit \
             --spec ./test/fixtures/petstore-vulnerable.json \
             --static-only \
             --format sarif \
-            --output results.sarif || true
+            --output results.sarif
+          rc=$?
+          set -e
+          # The fixture is intentionally vulnerable: findings must make the audit fail (exit 1).
+          if [ "$rc" -ne 1 ]; then
+            echo "Expected exit code 1 (findings), got $rc"; exit 1
+          fi
+          node -e '
+            const s = require("./results.sarif");
+            if (s.version !== "2.1.0" || !s.runs?.[0]?.results?.length) {
+              console.error("Invalid or empty SARIF output"); process.exit(1);
+            }
+            console.log(`SARIF OK: ${s.runs[0].results.length} results`);
+          '
