@@ -1,0 +1,129 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://unpkg.com/guardrail-api/schema/guardrailrc.schema.json",
+  "title": "Guardrail API configuration (.guardrailrc.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "failOn": {
+      "description": "Minimum severity that makes the audit exit with code 1.",
+      "enum": [
+        "critical",
+        "high",
+        "medium",
+        "low",
+        "info",
+        "CRITICAL",
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "INFO"
+      ]
+    },
+    "targetUrl": {
+      "description": "Base URL of the running API for dynamic probes.",
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https?://"
+    },
+    "timeout": {
+      "description": "Per-request timeout in milliseconds.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "customHeaders": {
+      "description": "Headers added to dynamic requests (credentials are stripped from unauthenticated probes).",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "allowDestructive": {
+      "description": "Also send POST/PUT/PATCH/DELETE probes. Only against disposable environments.",
+      "type": "boolean"
+    },
+    "credentialHeaders": {
+      "description": "Extra header names that carry credentials.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "baseline": {
+      "description": "Path to the baseline file.",
+      "type": "string",
+      "minLength": 1
+    },
+    "pathParams": {
+      "description": "Real values for path parameters, keyed by parameter name.",
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number"
+        ]
+      }
+    },
+    "ignore": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "endpoints": {
+          "description": "Exact paths or globs (/admin/**), optionally method-prefixed (DELETE /users/*).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "ST-001",
+              "ST-002",
+              "ST-003",
+              "DY-001",
+              "DY-002",
+              "DY-003",
+              "DY-004"
+            ]
+          }
+        }
+      }
+    },
+    "rules": {
+      "description": "Per-rule severity override or off.",
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "ST-001",
+          "ST-002",
+          "ST-003",
+          "DY-001",
+          "DY-002",
+          "DY-003",
+          "DY-004"
+        ]
+      },
+      "additionalProperties": {
+        "enum": [
+          "critical",
+          "high",
+          "medium",
+          "low",
+          "info",
+          "CRITICAL",
+          "HIGH",
+          "MEDIUM",
+          "LOW",
+          "INFO",
+          "off",
+          "OFF"
+        ]
+      }
+    }
+  }
+}

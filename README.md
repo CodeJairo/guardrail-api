@@ -81,6 +81,7 @@ Puedes crear un archivo `.guardrailrc.json` en la raíz de tu proyecto para igno
 
 ```json
 {
+  "$schema": "./node_modules/guardrail-api/schema/guardrailrc.schema.json",
   "failOn": "high",
   "baseline": ".guardrail-baseline.json",
   "ignore": {
@@ -128,6 +129,8 @@ Puedes crear un archivo `.guardrailrc.json` en la raíz de tu proyecto para igno
   3. Valor por tipo/formato: `integer`/`number` → `1` (o `minimum` si está definido), `format: uuid` → un UUID fijo válido, `date` → `2024-01-01`, `string` → `test`, sin tipo → `1`.
 - `credentialHeaders`: cabeceras adicionales que contienen credenciales. Se eliminan de los probes no autenticados (DY-001), junto con `Authorization`, `Cookie`, `Proxy-Authorization`, `X-API-Key` y las cabeceras `apiKey` declaradas en `securitySchemes`.
 - **`rules`** (opcional): sobrescribe la severidad de todos los hallazgos de una regla. Acepta `critical`, `high`, `medium`, `low`, `info` (sin distinguir mayúsculas/minúsculas) u `off` para descartar los hallazgos de esa regla. Se aplica antes de calcular el resumen y el umbral `failOn`.
+
+La configuración se **valida al cargarla**: opciones desconocidas (con sugerencia ante errores de tipeo, p. ej. `failon` → `failOn`), tipos incorrectos, severidades inválidas o IDs de regla inexistentes detienen la ejecución con código de salida `2` y la lista completa de problemas. La clave `$schema` apunta al JSON Schema incluido en el paquete (`schema/guardrailrc.schema.json`) para obtener autocompletado y validación en el editor.
 
 El CLI detecta automáticamente `.guardrailrc.json` en el directorio de trabajo, o puedes indicar una ruta con `--config <path>`.
 

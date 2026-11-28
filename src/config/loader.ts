@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Severity } from '../rules/types.js';
 import type { RuleSeverityOverride } from '../engine/severity-overrides.js';
+import { ConfigValidationError, validateConfig } from './validate.js';
 
 export interface GuardrailConfig {
   failOn?: Severity;
@@ -59,11 +60,14 @@ export function loadConfig(explicitPath?: string): GuardrailConfig | null {
     return null;
   }
 
+  let parsed: unknown;
   try {
-    const content = fs.readFileSync(configPath, 'utf-8');
-    const parsed = JSON.parse(content) as GuardrailConfig;
-    return parsed;
+    parsed = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
   } catch (err: any) {
     throw new Error(`Failed to parse configuration file (${configPath}): ${err.message || err}`);
   }
+
+  return validateConfig(parsed, configPath);
 }
+
+export { ConfigValidationError, validateConfig };
